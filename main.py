@@ -1,4 +1,4 @@
-from .logging_config import setup_logging
+from logging_config import setup_logging
 setup_logging(level="INFO") # always should be before any other code 
 import logging
 logger = logging.getLogger(__name__)
