@@ -13,7 +13,7 @@ class PetIn(SQLModel):
 class Pet(PetIn, table=True):
     id: int | None = Field(default=None, primary_key=True)
     owner_id: int = Field(foreign_key="user.id")
-    owner: User = Relationship(back_populates="pets")
+    owner: "User" = Relationship(back_populates="pets")
     bookings: list["Booking"] = Relationship(back_populates="pet")
 
 class ServiceIn(SQLModel):
