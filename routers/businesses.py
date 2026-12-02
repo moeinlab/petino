@@ -1,9 +1,9 @@
 from fastapi import APIRouter, status, HTTPException, Depends, BackgroundTasks
 from typing import Annotated, Literal
 from sqlmodel import select
-from ..models import User, Service, Business, BusinessIn
-from ..dependencies import get_current_active_admin, get_current_user, sessiondp, get_business_with_access, get_current_active_provider
-from ..security import get_password_hash
+from models import User, Service, Business, BusinessIn
+from dependencies import get_current_active_admin, get_current_user, sessiondp, get_business_with_access, get_current_active_provider
+from security import get_password_hash
 import logging
 logger= logging.getLogger(__name__)
 

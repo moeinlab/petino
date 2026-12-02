@@ -4,13 +4,13 @@ import logging
 logger = logging.getLogger(__name__)
 from fastapi import FastAPI, Request, Depends, HTTPException, status
 from fastapi.responses import JSONResponse
-from .dependencies import get_current_user
-from .models import User, UserIn
+from dependencies import get_current_user
+from models import User, UserIn
 from sqlmodel import Session, select
 from typing import Annotated
-from .database import get_session, create_db_and_tables
-from .routers import users, auth, bookings, pets, services, businesses
-from .security import get_password_hash
+from database import get_session, create_db_and_tables
+from routers import users, auth, bookings, pets, services, businesses
+from security import get_password_hash
 from contextlib import asynccontextmanager
 
 from fastapi.middleware.cors import CORSMiddleware

@@ -3,9 +3,9 @@ from fastapi import Depends, HTTPException, status, Header
 from fastapi.security import OAuth2PasswordBearer
 from jwt import InvalidTokenError
 from sqlmodel import Session, select
-from .database import get_session
-from .models import User, UserIn, ServiceIn, Service, Booking, BookingIn, Pet, PetIn, Business
-from .security import SECRET_KEY, ALGORITHM
+from database import get_session
+from models import User, UserIn, ServiceIn, Service, Booking, BookingIn, Pet, PetIn, Business
+from security import SECRET_KEY, ALGORITHM
 import jwt
 import time
 from datetime import datetime

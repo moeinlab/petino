@@ -1,5 +1,3 @@
-import requests
-
 def test_register_success(client):
     r = client.post("/users/register/", json={"fullname":"salehi","username": "ali", "password": "ali123", "email":"ali@gmail.com", "phone":"09352514602"})
     assert r.status_code == 201

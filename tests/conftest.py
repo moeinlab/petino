@@ -1,11 +1,11 @@
 from fastapi.testclient import TestClient
 import pytest
-from ..database import get_session
+from database import get_session
 from sqlmodel import SQLModel,Session,create_engine
 from sqlmodel.pool import StaticPool
-from ..main import app
-from ..models import User
-from ..dependencies import get_current_active_admin, get_current_user, get_current_active_user, get_current_active_provider
+from main import app
+from models import User
+from dependencies import get_current_active_admin, get_current_user, get_current_active_user, get_current_active_provider
 from fastapi import Header, HTTPException, status
 
 @pytest.fixture(name="session")

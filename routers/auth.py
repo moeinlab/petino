@@ -2,9 +2,9 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlmodel import select
-from ..dependencies import sessiondp
-from ..models import User
-from ..security import verify_password, create_access_token, ACCESS_TOKEN_EXPIRE_MINUTES
+from dependencies import sessiondp
+from models import User
+from security import verify_password, create_access_token, ACCESS_TOKEN_EXPIRE_MINUTES
 from datetime import timedelta
 
 router = APIRouter(tags=["auth"])
