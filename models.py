@@ -47,7 +47,7 @@ class User(SQLModel, table=True):
     is_active: bool = True
     role: str = "owner" # owner/provider/admin
     pets: list["Pet"] = Relationship(back_populates="owner")
-    business_profile: Optional[Business] = Relationship(back_populates="user")
+    business_profile: Optional["Business"] = Relationship(back_populates="user")
     bookings: list["Booking"] = Relationship(back_populates="owner")
 
 class BusinessIn(SQLModel):
