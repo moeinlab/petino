@@ -10,6 +10,14 @@ class PetIn(SQLModel):
     breed: str
     age: int
 
+class PetUpdate(SQLModel):
+    name: Optional[str] = None
+    species: Optional[str] = None
+    breed: Optional[str] = None
+    age: Optional[int] = None
+
+NON_NULLABLE_FIELDS: set[str] = {"name", "species", "breed", "age"}
+
 class Pet(PetIn, table=True):
     id: int | None = Field(default=None, primary_key=True)
     owner_id: int = Field(foreign_key="user.id")

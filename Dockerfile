@@ -14,5 +14,7 @@ COPY . .
 # ۵) پورت
 EXPOSE 8000
 
+ENV PYTHONPATH=/app
+
 # ۶) اجرا
 CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000"]

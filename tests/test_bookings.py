@@ -35,10 +35,12 @@ def test_list_bookings_only_own(auth_client):
     r = auth_client.get("/bookings", headers={"current-user-name": "ali"})
     data = r.json()
     assert len(data) == 3
+    print(data)
 
     r = auth_client.get("/bookings", headers={"current-user-name": "sara"})
     data = r.json()
     assert len(data) == 1
+    print(data)
 
 def test_list_bookings_provider_scope(auth_client):
     auth_client.post("/businesses", json={"business_name": "amirpet", "business_type": "grooming", "address": "tehran", "phone": "09120000001"}, headers={"current-user-name": "ali"})

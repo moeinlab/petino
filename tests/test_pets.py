@@ -50,3 +50,29 @@ def test_admin_can_delete_any_pet(auth_client):
     r = auth_client.delete("/pets/1", headers={"current-user-name": "admin"})
     assert r.status_code == 204
 
+def test_patch_pet_no_fields(auth_client):
+    auth_client.post("/pets", json={"name": "jessy", "species": "cat", "breed": "persian", "age": 5})
+    r = auth_client.patch(f"/pets/1", json={})
+    assert r.status_code == 400
+
+def test_patch_pet_duplicate_name(auth_client):
+    """تغییر نام به نامی که قبلاً برای همان owner استفاده شده باید 409 بدهد."""
+    auth_client.post("/pets", json={"name": "jessy", "species": "cat", "breed": "persian", "age": 5})
+    auth_client.post("/pets", json={"name": "jojo", "species": "cat", "breed": "persian", "age": 3})
+    r = auth_client.patch(f"/pets/2", json={"name": "jessy"})
+    assert r.status_code == 409
+
+def test_patch_pet_null_name(auth_client):
+    auth_client.post(
+        "/pets",
+        json={
+            "name": "jessy",
+            "species": "cat",
+            "breed": "persian",
+            "age": 5
+        }
+    )
+
+    r = auth_client.patch("/pets/1", json={"name": None})
+
+    assert r.status_code == 422
