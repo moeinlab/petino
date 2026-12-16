@@ -1,4 +1,4 @@
-from fastapi import APIRouter, status, HTTPException, Depends, BackgroundTasks
+from fastapi import APIRouter, status, HTTPException, Depends, BackgroundTasks, Query
 from typing import Annotated
 from sqlmodel import select
 from models import User, Pet, Service, ServiceIn, Business
@@ -26,28 +26,33 @@ def add_service(session: sessiondp, service_in: ServiceIn, user: Annotated[User,
         raise
 
 @router.get("/", response_model=list[Service])
-def services_list(session: sessiondp, limit: int = 10, offset: int = 0):
+def services_list(session: sessiondp, limit: int = Query(10, gt=0, le=100), offset: int = Query(0, ge=0)):
     statement = (
         select(Service)
         .where(Service.is_active == True)
         .offset(offset)
         .limit(limit)
+        .order_by(Service.id.desc())
     )
     return session.exec(statement).all()
 
 @router.get("/mine/", response_model=list[Service])
-def my_services(session : sessiondp, user: User = Depends(get_current_active_provider), limit: int = 10, offset: int = 0):
+def my_services(session : sessiondp, user: User = Depends(get_current_active_provider), limit: int = Query(10, gt=0, le=100), offset: int = Query(0, ge=0)):
     statement = (
         select(Service)
         .join(Business)
         .where(Business.owner_id == user.id)
         .offset(offset)
         .limit(limit)
+        .order_by(Service.id.desc())
     )
     return session.exec(statement).all()
 
-@router.get("/{service_id}", response_model=Service)
-def get_service(service: Service = Depends(get_service_with_access)):
+@router.get("/{service_id}", response_model= Service, status_code= status.HTTP_200_OK)
+def get_service(session: sessiondp, service_id: int):
+    service= session.get(Service, service_id)
+    if service is None:
+        raise HTTPException(status_code=404, detail="service is not fount.")
     return service
 
 @router.put("/{service_id}", response_model= Service, status_code= status.HTTP_200_OK)

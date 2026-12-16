@@ -1,4 +1,4 @@
-from fastapi import APIRouter, status, HTTPException, Depends, BackgroundTasks
+from fastapi import APIRouter, status, HTTPException, Depends, BackgroundTasks, Query
 from typing import Annotated, Literal
 from sqlmodel import select
 from models import User, Service, Business, BusinessIn
@@ -31,17 +31,15 @@ def add_business(session: sessiondp, business_in: BusinessIn, user: Annotated[Us
         raise
 
 @router.get("/", response_model= list[Business], status_code= status.HTTP_200_OK)
-def businesses_list(admin: Annotated[User, Depends(get_current_active_admin)], session: sessiondp, limit=10, offset=0):
-    statement = select(Business).offset(offset).limit(limit)
+def businesses_list( session: sessiondp, limit: int = Query(10, gt=0, le=100), offset: int = Query(0, ge=0)):
+    statement = select(Business).offset(offset).limit(limit).order_by(Business.id.desc())
     return session.exec(statement).all()
 
 @router.get("/{business_id}", response_model= Business, status_code= status.HTTP_200_OK)
-def get_business(session: sessiondp, business_id: int, user: Annotated[User, Depends(get_current_active_provider)]):
+def get_business(session: sessiondp, business_id: int):
     business= session.get(Business, business_id)
     if business is None:
         raise HTTPException(status_code=404, detail="business is not fount.")
-    if (business.owner_id != user.id) and (user.role != "admin"):
-        raise HTTPException(403, "Not enough permissions")
     return business
 
 @router.put("/{business_id}", response_model= Business, status_code= status.HTTP_200_OK)

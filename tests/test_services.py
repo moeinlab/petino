@@ -12,7 +12,7 @@ def test_list_services_empty(auth_client):
     data= r.json()
     assert len(data) == 0
 
-def test_list_services_only_own(auth_client):
+def test_list_services(auth_client):
     auth_client.post("/businesses", json={"business_name": "amirpet", "business_type": "grooving", "address": "moshaver", "phone": "09362145658"})
     auth_client.post("/businesses", json={"business_name": "sarapet", "business_type": "daycare", "address": "moshaver", "phone": "09366145658"}, headers={"current-user-name": "sara"})
     auth_client.post("/services", json={"name": "cutting hair", "price": 11200, "duration_minutes": 60})
@@ -31,7 +31,7 @@ def test_get_service_not_owner(auth_client):
     auth_client.post("/businesses", json={"business_name": "amirpet", "business_type": "grooving", "address": "moshaver", "phone": "09362145658"})
     auth_client.post("/services", json={"name": "cutting hair", "price": 11200, "duration_minutes": 60})
     r = auth_client.get("/services/1", headers={"current-user-name": "sara"})
-    assert r.status_code == 403
+    assert r.status_code == 200
 
 def test_update_service_name(auth_client):
     auth_client.post("/businesses", json={"business_name": "amirpet", "business_type": "grooving", "address": "moshaver", "phone": "09362145658"})

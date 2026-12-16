@@ -1,4 +1,4 @@
-from fastapi import APIRouter, status, HTTPException, Depends, BackgroundTasks
+from fastapi import APIRouter, status, HTTPException, Depends, BackgroundTasks, Query
 from typing import Annotated
 from sqlmodel import select
 from models import UserIn, User
@@ -36,8 +36,8 @@ def user_info(session: sessiondp, user: Annotated[User, Depends(get_current_user
     return user
 
 @router.get("/", response_model= list[User], status_code= status.HTTP_200_OK, dependencies=[Depends(get_current_active_admin)])
-def users_list(session: sessiondp, limit=10, offset=0):
-    statement = select(User).offset(offset).limit(limit)
+def users_list(session: sessiondp, limit: int = Query(10, gt=0, le=100), offset: int = Query(0, ge=0)):
+    statement = select(User).offset(offset).limit(limit).order_by(User.id.desc())
     return session.exec(statement).all()
 
 @router.get("/{user_id}", response_model= User, status_code= status.HTTP_200_OK, dependencies=[Depends(get_current_active_admin)])

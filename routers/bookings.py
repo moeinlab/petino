@@ -1,4 +1,4 @@
-from fastapi import APIRouter, status, HTTPException, Depends, BackgroundTasks
+from fastapi import APIRouter, status, HTTPException, Depends, BackgroundTasks, Query
 from typing import Annotated, Literal
 from sqlmodel import select
 from models import User, Pet, Service, Booking, BookingIn, Business
@@ -40,9 +40,9 @@ def add_booking(session: sessiondp, booking_in: BookingIn, user: User = Depends(
         raise
 
 @router.get("/", response_model=list[Booking])
-def bookings_list(session: sessiondp, user: User = Depends(get_current_user), limit: int = 10, offset: int = 0):
+def bookings_list(session: sessiondp, user: User = Depends(get_current_user), limit: int = Query(10, gt=0, le=100), offset: int = Query(0, ge=0)):
     if user.role == "admin":
-        statement = select(Booking).offset(offset).limit(limit)
+        statement = select(Booking).offset(offset).limit(limit).order_by(Booking.id.desc())
     elif user.role == "provider":
         statement = (
             select(Booking)
@@ -51,9 +51,10 @@ def bookings_list(session: sessiondp, user: User = Depends(get_current_user), li
             .where(Business.owner_id == user.id)
             .offset(offset)
             .limit(limit)
+            .order_by(Booking.id.desc())
         )
     else:
-        statement = select(Booking).where(Booking.user_id == user.id).offset(offset).limit(limit)
+        statement = select(Booking).where(Booking.user_id == user.id).offset(offset).limit(limit).order_by(Booking.id.desc())
     return session.exec(statement).all()
 
 @router.get("/{booking_id}", response_model=Booking)

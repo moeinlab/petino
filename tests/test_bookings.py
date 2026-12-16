@@ -122,3 +122,108 @@ def test_change_booking_status(auth_client):
     data = r.json()
     assert data["status"] == "confirmed"
 
+def test_list_bookings_order_desc(auth_client):
+    auth_client.post("/businesses", json={"business_name": "amirpet", "business_type": "grooving", "address": "moshaver", "phone": "09362145658"})
+    auth_client.patch("/businesses/1/status/True", headers={"current-user-name": "admin"})
+    auth_client.post("/pets", json={"name": "jessy", "species": "cat", "breed": "persian", "age": 5})
+    auth_client.post("/services", json={"name": "cutting hair", "price": 11200, "duration_minutes": 60})
+
+    #adding 3 bookings
+    auth_client.post("/bookings", json={"pet_id": 1, "service_id": 1, "scheduled_at": iso(datetime(2026, 11, 26, 12, 30, tzinfo=ZoneInfo("Asia/Tehran")))})
+    auth_client.post("/bookings", json={"pet_id": 1, "service_id": 1, "scheduled_at": iso(datetime(2026, 12, 28, 14, 30, tzinfo=ZoneInfo("Asia/Tehran")))})
+    auth_client.post("/bookings", json={"pet_id": 1, "service_id": 1, "scheduled_at": iso(datetime(2026, 12, 1, 14, 30, tzinfo=ZoneInfo("Asia/Tehran")))})
+
+    r = auth_client.get("/bookings?limit=10&offset=0", headers={"current-user-name": "ali"})
+    data = r.json()
+    assert data[0]["id"] == 3 and data[1]["id"] == 2 and data[2]["id"] == 1
+
+def test_list_bookings_max_3_result(auth_client):
+    auth_client.post("/businesses", json={"business_name": "amirpet", "business_type": "grooving", "address": "moshaver", "phone": "09362145658"})
+    auth_client.patch("/businesses/1/status/True", headers={"current-user-name": "admin"})
+    auth_client.post("/pets", json={"name": "jessy", "species": "cat", "breed": "persian", "age": 5})
+    auth_client.post("/services", json={"name": "cutting hair", "price": 11200, "duration_minutes": 60})
+
+    #adding 5 bookings
+    auth_client.post("/bookings", json={"pet_id": 1, "service_id": 1, "scheduled_at": iso(datetime(2026, 11, 26, 12, 30, tzinfo=ZoneInfo("Asia/Tehran")))})
+    auth_client.post("/bookings", json={"pet_id": 1, "service_id": 1, "scheduled_at": iso(datetime(2026, 12, 28, 14, 30, tzinfo=ZoneInfo("Asia/Tehran")))})
+    auth_client.post("/bookings", json={"pet_id": 1, "service_id": 1, "scheduled_at": iso(datetime(2026, 12, 1, 14, 30, tzinfo=ZoneInfo("Asia/Tehran")))})
+    auth_client.post("/bookings", json={"pet_id": 1, "service_id": 1, "scheduled_at": iso(datetime(2026, 12, 2, 14, 30, tzinfo=ZoneInfo("Asia/Tehran")))})
+    auth_client.post("/bookings", json={"pet_id": 1, "service_id": 1, "scheduled_at": iso(datetime(2026, 12, 3, 14, 30, tzinfo=ZoneInfo("Asia/Tehran")))})
+
+    r = auth_client.get("/bookings?limit=3&offset=0", headers={"current-user-name": "ali"})
+    data = r.json()
+    assert len(data) == 3
+
+def test_list_bookings_next_page(auth_client):
+    auth_client.post("/businesses", json={"business_name": "amirpet", "business_type": "grooving", "address": "moshaver", "phone": "09362145658"})
+    auth_client.patch("/businesses/1/status/True", headers={"current-user-name": "admin"})
+    auth_client.post("/pets", json={"name": "jessy", "species": "cat", "breed": "persian", "age": 5})
+    auth_client.post("/services", json={"name": "cutting hair", "price": 11200, "duration_minutes": 60})
+
+    #adding 6 bookings
+    auth_client.post("/bookings", json={"pet_id": 1, "service_id": 1, "scheduled_at": iso(datetime(2026, 11, 26, 12, 30, tzinfo=ZoneInfo("Asia/Tehran")))})
+    auth_client.post("/bookings", json={"pet_id": 1, "service_id": 1, "scheduled_at": iso(datetime(2026, 12, 28, 14, 30, tzinfo=ZoneInfo("Asia/Tehran")))})
+    auth_client.post("/bookings", json={"pet_id": 1, "service_id": 1, "scheduled_at": iso(datetime(2026, 12, 1, 14, 30, tzinfo=ZoneInfo("Asia/Tehran")))})
+    auth_client.post("/bookings", json={"pet_id": 1, "service_id": 1, "scheduled_at": iso(datetime(2026, 12, 2, 14, 30, tzinfo=ZoneInfo("Asia/Tehran")))})
+    auth_client.post("/bookings", json={"pet_id": 1, "service_id": 1, "scheduled_at": iso(datetime(2026, 12, 3, 14, 30, tzinfo=ZoneInfo("Asia/Tehran")))})
+    auth_client.post("/bookings", json={"pet_id": 1, "service_id": 1, "scheduled_at": iso(datetime(2026, 12, 4, 14, 30, tzinfo=ZoneInfo("Asia/Tehran")))})
+
+    r = auth_client.get("/bookings?limit=3&offset=3", headers={"current-user-name": "ali"})
+    data = r.json()
+    assert data[0]["id"] == 3 and data[1]["id"] == 2 and data[2]["id"] == 1
+
+def test_list_bookings_limit_less_than_0(auth_client):
+    auth_client.post("/businesses", json={"business_name": "amirpet", "business_type": "grooving", "address": "moshaver", "phone": "09362145658"})
+    auth_client.patch("/businesses/1/status/True", headers={"current-user-name": "admin"})
+    auth_client.post("/pets", json={"name": "jessy", "species": "cat", "breed": "persian", "age": 5})
+    auth_client.post("/services", json={"name": "cutting hair", "price": 11200, "duration_minutes": 60})
+
+    #adding 3 bookings
+    auth_client.post("/bookings", json={"pet_id": 1, "service_id": 1, "scheduled_at": iso(datetime(2026, 11, 26, 12, 30, tzinfo=ZoneInfo("Asia/Tehran")))})
+    auth_client.post("/bookings", json={"pet_id": 1, "service_id": 1, "scheduled_at": iso(datetime(2026, 12, 28, 14, 30, tzinfo=ZoneInfo("Asia/Tehran")))})
+    auth_client.post("/bookings", json={"pet_id": 1, "service_id": 1, "scheduled_at": iso(datetime(2026, 12, 1, 14, 30, tzinfo=ZoneInfo("Asia/Tehran")))})
+
+    r = auth_client.get("/bookings?limit=-1&offset=0", headers={"current-user-name": "ali"})
+    assert r.status_code == 422
+
+def test_list_bookings_offset_less_than_0(auth_client):
+    auth_client.post("/businesses", json={"business_name": "amirpet", "business_type": "grooving", "address": "moshaver", "phone": "09362145658"})
+    auth_client.patch("/businesses/1/status/True", headers={"current-user-name": "admin"})
+    auth_client.post("/pets", json={"name": "jessy", "species": "cat", "breed": "persian", "age": 5})
+    auth_client.post("/services", json={"name": "cutting hair", "price": 11200, "duration_minutes": 60})
+
+    #adding 3 bookings
+    auth_client.post("/bookings", json={"pet_id": 1, "service_id": 1, "scheduled_at": iso(datetime(2026, 11, 26, 12, 30, tzinfo=ZoneInfo("Asia/Tehran")))})
+    auth_client.post("/bookings", json={"pet_id": 1, "service_id": 1, "scheduled_at": iso(datetime(2026, 12, 28, 14, 30, tzinfo=ZoneInfo("Asia/Tehran")))})
+    auth_client.post("/bookings", json={"pet_id": 1, "service_id": 1, "scheduled_at": iso(datetime(2026, 12, 1, 14, 30, tzinfo=ZoneInfo("Asia/Tehran")))})
+
+    r = auth_client.get("/bookings?limit=10&offset=-1", headers={"current-user-name": "ali"})
+    assert r.status_code == 422
+
+def test_list_bookings_limit_more_than_100(auth_client):
+    auth_client.post("/businesses", json={"business_name": "amirpet", "business_type": "grooving", "address": "moshaver", "phone": "09362145658"})
+    auth_client.patch("/businesses/1/status/True", headers={"current-user-name": "admin"})
+    auth_client.post("/pets", json={"name": "jessy", "species": "cat", "breed": "persian", "age": 5})
+    auth_client.post("/services", json={"name": "cutting hair", "price": 11200, "duration_minutes": 60})
+
+    #adding 3 bookings
+    auth_client.post("/bookings", json={"pet_id": 1, "service_id": 1, "scheduled_at": iso(datetime(2026, 11, 26, 12, 30, tzinfo=ZoneInfo("Asia/Tehran")))})
+    auth_client.post("/bookings", json={"pet_id": 1, "service_id": 1, "scheduled_at": iso(datetime(2026, 12, 28, 14, 30, tzinfo=ZoneInfo("Asia/Tehran")))})
+    auth_client.post("/bookings", json={"pet_id": 1, "service_id": 1, "scheduled_at": iso(datetime(2026, 12, 1, 14, 30, tzinfo=ZoneInfo("Asia/Tehran")))})
+
+    r = auth_client.get("/bookings?limit=101&offset=0", headers={"current-user-name": "ali"})
+    assert r.status_code == 422
+
+    # ------------------------------------------------------------------------------------------------
+
+def test_bookings_same_time(auth_client):
+    auth_client.post("/businesses", json={"business_name": "amirpet", "business_type": "grooving", "address": "moshaver", "phone": "09362145658"})
+    auth_client.patch("/businesses/1/status/True", headers={"current-user-name": "admin"})
+    auth_client.post("/pets", json={"name": "jessy", "species": "cat", "breed": "persian", "age": 5})
+    auth_client.post("/services", json={"name": "cutting hair", "price": 11200, "duration_minutes": 60})
+
+    auth_client.post("/bookings", json={"pet_id": 1, "service_id": 1, "scheduled_at": iso(datetime(2026, 11, 26, 14, 30, tzinfo=ZoneInfo("Asia/Tehran")))})
+    r = auth_client.post("/bookings", json={"pet_id": 1, "service_id": 1, "scheduled_at": iso(datetime(2026, 11, 26, 14, 30, tzinfo=ZoneInfo("Asia/Tehran")))})
+    # assert r.status_code == 201
+    # assert r.json()["pet_id"] == 1
+    print(r.json(), r.status_code)
