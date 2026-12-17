@@ -216,6 +216,46 @@ def set_daily_capacity(
         raise
 
 
+@router.patch("/{service_id}/status/{is_active}", response_model=Service)
+def change_service_status(
+    is_active: bool,
+    session: sessiondp,
+    service: Service = Depends(get_service_with_access),
+    user: User = Depends(get_current_active_provider),
+):
+    if not is_active:
+        active_booking = session.exec(
+            select(Booking.id).where(
+                Booking.service_id == service.id,
+                Booking.status.in_(ACTIVE_BOOKING_STATUSES),
+            ).limit(1)
+        ).first()
+
+        if active_booking is not None:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Cannot deactivate service while active bookings exist",
+            )
+
+    try:
+        service.is_active = is_active
+        session.add(service)
+        session.commit()
+        session.refresh(service)
+
+        logger.info(
+            "Service status changed: id=%s, is_active=%s, by=%s",
+            service.id,
+            is_active,
+            user.username,
+        )
+        return service
+
+    except Exception:
+        session.rollback()
+        logger.exception("Failed to change status for service %s", service.id)
+        raise
+
 @router.delete("/{service_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_service(
     session: sessiondp,
