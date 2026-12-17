@@ -19,6 +19,7 @@ from models import (
     ServiceDailyCapacityInput,
     ServiceIn,
     User,
+    WorkingHour,
 )
 
 logger = logging.getLogger(__name__)
@@ -40,7 +41,21 @@ def add_service(
     business = user.business_profile
     if business is None:
         raise HTTPException(status_code=400, detail="Provider business profile not found")
+    business = session.exec(
+        select(Business).where(Business.id == business.id).with_for_update().execution_options(populate_existing=True)
+    ).first()
     validate_capacity_for_business(business.business_type, service_in.capacity_per_slot)
+    if business.business_type == "daycare" and service_in.capacity_per_slot is None:
+        raise HTTPException(status_code=422, detail="Daycare services require capacity_per_slot")
+    if business.business_type in ("grooming", "grooving", "vet", "daycare"):
+        has_working_hours = session.exec(
+            select(WorkingHour.id).where(WorkingHour.business_id == business.id).limit(1)
+        ).first()
+        if has_working_hours is None:
+            raise HTTPException(
+                status_code=409,
+                detail="Set business working hours before creating services",
+            )
     try:
         service = Service(
             name=service_in.name,
@@ -106,6 +121,8 @@ def update_service(
     service: Service = Depends(get_service_with_access),
     user: User = Depends(get_current_active_provider),
 ):
+    session.exec(select(Business).where(Business.id == service.business_id).with_for_update().execution_options(populate_existing=True)).first()
+    session.exec(select(Service).where(Service.id == service.id).with_for_update().execution_options(populate_existing=True)).first()
     if session.exec(
         select(Service)
         .join(Business)
@@ -120,6 +137,8 @@ def update_service(
     update_data = service_in.model_dump(exclude_unset=True)
     new_capacity = update_data.get("capacity_per_slot", service.capacity_per_slot)
     validate_capacity_for_business(service.business.business_type, new_capacity)
+    if service.business.business_type == "daycare" and new_capacity is None:
+        raise HTTPException(status_code=422, detail="Daycare services require capacity_per_slot")
     new_duration = update_data.get("duration_minutes", service.duration_minutes)
     schedule_changed = (
         service.duration_minutes != new_duration
@@ -179,6 +198,9 @@ def set_daily_capacity(
     if service.business.business_type != "boarding":
         raise HTTPException(status_code=400, detail="Daily capacities are only available for boarding services")
 
+    # The service row is the shared serialization point for boarding bookings and
+    # capacity changes, preventing a booking from racing a capacity reduction.
+    session.exec(select(Service).where(Service.id == service.id).with_for_update().execution_options(populate_existing=True)).first()
     existing = session.exec(
         select(ServiceDailyCapacity).where(
             ServiceDailyCapacity.service_id == service.id,
@@ -215,46 +237,6 @@ def set_daily_capacity(
         logger.exception("Failed to set daily capacity for service %s on %s", service.id, capacity_date)
         raise
 
-
-@router.patch("/{service_id}/status/{is_active}", response_model=Service)
-def change_service_status(
-    is_active: bool,
-    session: sessiondp,
-    service: Service = Depends(get_service_with_access),
-    user: User = Depends(get_current_active_provider),
-):
-    if not is_active:
-        active_booking = session.exec(
-            select(Booking.id).where(
-                Booking.service_id == service.id,
-                Booking.status.in_(ACTIVE_BOOKING_STATUSES),
-            ).limit(1)
-        ).first()
-
-        if active_booking is not None:
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail="Cannot deactivate service while active bookings exist",
-            )
-
-    try:
-        service.is_active = is_active
-        session.add(service)
-        session.commit()
-        session.refresh(service)
-
-        logger.info(
-            "Service status changed: id=%s, is_active=%s, by=%s",
-            service.id,
-            is_active,
-            user.username,
-        )
-        return service
-
-    except Exception:
-        session.rollback()
-        logger.exception("Failed to change status for service %s", service.id)
-        raise
 
 @router.delete("/{service_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_service(

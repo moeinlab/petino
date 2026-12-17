@@ -1,4 +1,6 @@
 from typing import Annotated
+from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
 import logging
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -27,6 +29,7 @@ def add_business(session: sessiondp, business_in: BusinessIn, user: Annotated[Us
         business = Business(
             business_name=business_in.business_name,
             business_type=business_in.business_type,
+            timezone=business_in.timezone,
             address=business_in.address,
             phone=business_in.phone,
             description=business_in.description,
@@ -81,43 +84,50 @@ def set_working_hours(
     if len(weekdays) != len(set(weekdays)):
         raise HTTPException(status_code=422, detail="Only one working interval is allowed per weekday")
 
-    active_bookings = session.exec(
-        select(Booking)
-        .join(Service, Booking.service_id == Service.id)
-        .where(
-            Service.business_id == business.id,
-            Booking.status.in_(ACTIVE_BOOKING_STATUSES),
-        )
-    ).all()
+    # Booking creation and working-hour updates both lock the business row.
+    business = session.exec(
+        select(Business).where(Business.id == business.id).with_for_update().execution_options(populate_existing=True)
+    ).first()
+    active_bookings = []
+    if business.business_type != "boarding":
+        active_bookings = session.exec(
+            select(Booking)
+            .join(Service, Booking.service_id == Service.id)
+            .where(
+                Service.business_id == business.id,
+                Booking.status.in_(ACTIVE_BOOKING_STATUSES),
+            )
+        ).all()
     new_hours = {item.weekday: item for item in working_hours}
 
-    # Do not allow a schedule change that makes an existing active booking fall on a closed day
-    # or outside that day's opening interval. Boarding stays occupy every calendar date inclusively.
-    from datetime import timedelta
-
+    # Do not allow a schedule change that makes an active appointment fall on a closed day
+    # or outside that day's opening interval. Boarding businesses do not use working hours.
     for booking in active_bookings:
-        if booking.check_in_date and booking.check_out_date:
-            current_date = booking.check_in_date
-            while current_date <= booking.check_out_date:
-                day_hours = new_hours.get(current_date.weekday())
-                if day_hours is None:
-                    raise HTTPException(status_code=409, detail="Cannot close a weekday occupied by an active boarding")
-                current_date += timedelta(days=1)
-            continue
-
         appointment_start = booking.start_at or booking.scheduled_at
         if appointment_start is None:
             continue
+        business_timezone = ZoneInfo(business.timezone)
+        if appointment_start.tzinfo is not None:
+            appointment_start = appointment_start.astimezone(business_timezone).replace(tzinfo=None)
         day_hours = new_hours.get(appointment_start.weekday())
         if day_hours is None:
             raise HTTPException(status_code=409, detail="Cannot close a weekday with an active booking")
         appointment_end = booking.end_at
         if appointment_end is None:
             appointment_end = appointment_start + timedelta(minutes=booking.service.duration_minutes)
+        elif appointment_end.tzinfo is not None:
+            appointment_end = appointment_end.astimezone(business_timezone).replace(tzinfo=None)
         if appointment_start.date() != appointment_end.date():
             raise HTTPException(status_code=409, detail="Working hours cannot be changed around an overnight booking")
         if appointment_start.time() < day_hours.open_time or appointment_end.time() > day_hours.close_time:
             raise HTTPException(status_code=409, detail="New working hours would invalidate an active booking")
+        if business.business_type == "daycare":
+            duration = booking.service.duration_minutes
+            elapsed_minutes = int(
+                (appointment_start - datetime.combine(appointment_start.date(), day_hours.open_time)).total_seconds() // 60
+            )
+            if elapsed_minutes < 0 or elapsed_minutes % duration != 0:
+                raise HTTPException(status_code=409, detail="New working hours would invalidate an active daycare slot")
 
     try:
         existing = session.exec(select(WorkingHour).where(WorkingHour.business_id == business.id)).all()
@@ -144,6 +154,9 @@ def update_business(
     user: User = Depends(get_current_active_provider),
 ):
     logger.info("User %s updating business: %s", user.username, business.id)
+    business = session.exec(
+        select(Business).where(Business.id == business.id).with_for_update().execution_options(populate_existing=True)
+    ).first()
     if session.exec(
         select(Business).where(
             Business.owner_id == business.owner_id,
@@ -152,6 +165,21 @@ def update_business(
         )
     ).first() is not None:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="The name is already used.")
+    if "timezone" in business_in.model_fields_set and business.timezone != business_in.timezone:
+        has_active_booking = session.exec(
+            select(Booking.id)
+            .join(Service, Booking.service_id == Service.id)
+            .where(
+                Service.business_id == business.id,
+                Booking.status.in_(ACTIVE_BOOKING_STATUSES),
+            )
+            .limit(1)
+        ).first()
+        if has_active_booking is not None:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Cannot change business timezone while active bookings exist",
+            )
     try:
         business.sqlmodel_update(business_in.model_dump(exclude_unset=True))
         session.add(business)
@@ -195,7 +223,7 @@ def delete_business(
             user.role = "owner"
             session.add(user)
         session.commit()
-        #session.refresh(user)
+        session.refresh(user)
         return None
     except Exception:
         session.rollback()

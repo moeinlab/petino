@@ -1,5 +1,6 @@
 from datetime import date, datetime, time
 from typing import Literal, Optional
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import EmailStr, model_validator
 from sqlmodel import Field, Relationship, SQLModel
@@ -79,6 +80,15 @@ class BusinessIn(SQLModel):
     address: str
     phone: str
     description: str | None = None
+    timezone: str = "Asia/Tehran"
+
+    @model_validator(mode="after")
+    def validate_timezone(self):
+        try:
+            ZoneInfo(self.timezone)
+        except (ZoneInfoNotFoundError, ValueError):
+            raise ValueError("timezone must be a valid IANA timezone name")
+        return self
 
 
 class Business(BusinessIn, table=True):
