@@ -132,3 +132,58 @@ def test_service_creation_requires_working_hours_for_appointment_business(auth_c
         "/services", json={"name": "checkup", "price": 50000, "duration_minutes": 30}
     )
     assert service.status_code == 409
+
+
+def test_service_can_be_disabled_for_a_specific_date_and_reenabled(auth_client):
+    create_business(auth_client, {"business_name": "clinic", "business_type": "vet", "address": "tehran", "phone": "09120000001"})
+    auth_client.post("/services", json={"name": "checkup", "price": 50000, "duration_minutes": 30})
+
+    disabled = auth_client.put("/services/1/unavailable-dates/2026-12-21")
+    assert disabled.status_code == 200
+    assert disabled.json()["unavailable_date"] == "2026-12-21"
+
+    duplicate = auth_client.put("/services/1/unavailable-dates/2026-12-21")
+    assert duplicate.status_code == 200
+
+    enabled = auth_client.delete("/services/1/unavailable-dates/2026-12-21")
+    assert enabled.status_code == 204
+
+    missing = auth_client.delete("/services/1/unavailable-dates/2026-12-21")
+    assert missing.status_code == 404
+
+
+def test_cannot_disable_service_date_with_active_booking(auth_client):
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    create_business(auth_client, {"business_name": "clinic", "business_type": "vet", "address": "tehran", "phone": "09120000001"})
+    auth_client.patch("/businesses/1/status/True", headers={"current-user-name": "admin"})
+    auth_client.post("/pets", json={"name": "jessy", "species": "cat", "breed": "persian", "age": 5})
+    auth_client.post("/services", json={"name": "checkup", "price": 50000, "duration_minutes": 60})
+    booking = auth_client.post(
+        "/bookings",
+        json={"pet_id": 1, "service_id": 1, "start_at": datetime(2026, 12, 21, 10, 0, tzinfo=ZoneInfo("Asia/Tehran")).isoformat()},
+    )
+    assert booking.status_code == 201
+
+    response = auth_client.put("/services/1/unavailable-dates/2026-12-21")
+    assert response.status_code == 409
+
+
+def test_unavailable_dates_are_not_supported_for_boarding(auth_client):
+    create_business(auth_client, {"business_name": "boarding", "business_type": "boarding", "address": "tehran", "phone": "09120000001"})
+    auth_client.post("/services", json={"name": "room", "price": 100000, "duration_minutes": 1440})
+
+    response = auth_client.put("/services/1/unavailable-dates/2026-12-21")
+    assert response.status_code == 400
+
+
+def test_only_business_owner_can_manage_unavailable_dates(auth_client):
+    create_business(auth_client, {"business_name": "clinic", "business_type": "vet", "address": "tehran", "phone": "09120000001"})
+    auth_client.post("/services", json={"name": "checkup", "price": 50000, "duration_minutes": 30})
+
+    response = auth_client.put(
+        "/services/1/unavailable-dates/2026-12-21",
+        headers={"current-user-name": "sara"},
+    )
+    assert response.status_code == 403

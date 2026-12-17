@@ -15,6 +15,7 @@ from models import (
     Pet,
     Service,
     ServiceDailyCapacity,
+    ServiceUnavailableDate,
     User,
     WorkingHour,
 )
@@ -227,12 +228,23 @@ def add_booking(session: sessiondp, booking_in: BookingIn, user: User = Depends(
             appointment_end = appointment_start + timedelta(minutes=service.duration_minutes)
             _lock_business(session, service.business_id)
             _validate_appointment_window(session, service, appointment_start, appointment_end)
+            appointment_local_date = _business_local_datetime(
+                appointment_start, service.business.timezone, require_aware=False
+            ).date()
+            unavailable_date = session.exec(
+                select(ServiceUnavailableDate.id).where(
+                    ServiceUnavailableDate.service_id == service.id,
+                    ServiceUnavailableDate.unavailable_date == appointment_local_date,
+                )
+            ).first()
+            if unavailable_date is not None:
+                raise HTTPException(409, "This service is unavailable on the selected date")
 
             if business_type == "daycare":
                 # Locking the service serializes bookings competing for the same slot.
                 session.exec(select(Service).where(Service.id == service.id).with_for_update().execution_options(populate_existing=True)).first()
                 _validate_daycare_slot(session, service, appointment_start, appointment_end)
-            elif business_type in ("grooming", "grooving", "vet"):
+            elif business_type in ("grooming", "vet"):
                 _validate_no_business_overlap(
                     session, service.business_id, appointment_start, appointment_end
                 )

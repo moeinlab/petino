@@ -359,3 +359,40 @@ def test_boarding_booking_cancelling_releases_capacity(auth_client):
         json={"pet_id": 1, "service_id": 1, "check_in_date": "2026-12-10", "check_out_date": "2026-12-12"},
     )
     assert r.status_code == 201
+
+def test_booking_is_rejected_when_service_is_unavailable_on_that_date(auth_client):
+    create_business(auth_client, {"business_name": "clinic", "business_type": "vet", "address": "tehran", "phone": "09120000001"})
+    auth_client.patch("/businesses/1/status/True", headers={"current-user-name": "admin"})
+    auth_client.post("/pets", json={"name": "jessy", "species": "cat", "breed": "persian", "age": 5})
+    auth_client.post("/services", json={"name": "checkup", "price": 50000, "duration_minutes": 60})
+
+    disabled = auth_client.put("/services/1/unavailable-dates/2026-12-21")
+    assert disabled.status_code == 200
+
+    booking = auth_client.post(
+        "/bookings",
+        json={"pet_id": 1, "service_id": 1, "start_at": "2026-12-21T10:00:00+03:30"},
+    )
+    assert booking.status_code == 409
+    assert booking.json()["detail"] == "This service is unavailable on the selected date"
+
+
+def test_daycare_service_can_be_disabled_for_one_date_only(auth_client):
+    create_business(auth_client, {"business_name": "daycare", "business_type": "daycare", "address": "tehran", "phone": "09120000001"})
+    auth_client.patch("/businesses/1/status/True", headers={"current-user-name": "admin"})
+    auth_client.post("/pets", json={"name": "jessy", "species": "cat", "breed": "persian", "age": 5})
+    auth_client.post("/services", json={"name": "day stay", "price": 50000, "duration_minutes": 120, "capacity_per_slot": 2})
+
+    disabled = auth_client.put("/services/1/unavailable-dates/2026-12-21")
+    assert disabled.status_code == 200
+
+    blocked = auth_client.post(
+        "/bookings",
+        json={"pet_id": 1, "service_id": 1, "start_at": "2026-12-21T08:00:00+03:30"},
+    )
+    allowed_other_day = auth_client.post(
+        "/bookings",
+        json={"pet_id": 1, "service_id": 1, "start_at": "2026-12-22T08:00:00+03:30"},
+    )
+    assert blocked.status_code == 409
+    assert allowed_other_day.status_code == 201

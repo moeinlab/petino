@@ -17,6 +17,7 @@ from models import (
     Service,
     ServiceDailyCapacity,
     ServiceDailyCapacityInput,
+    ServiceUnavailableDate,
     ServiceIn,
     User,
     WorkingHour,
@@ -47,7 +48,7 @@ def add_service(
     validate_capacity_for_business(business.business_type, service_in.capacity_per_slot)
     if business.business_type == "daycare" and service_in.capacity_per_slot is None:
         raise HTTPException(status_code=422, detail="Daycare services require capacity_per_slot")
-    if business.business_type in ("grooming", "grooving", "vet", "daycare"):
+    if business.business_type in ("grooming", "vet", "daycare"):
         has_working_hours = session.exec(
             select(WorkingHour.id).where(WorkingHour.business_id == business.id).limit(1)
         ).first()
@@ -166,6 +167,116 @@ def update_service(
     except Exception:
         session.rollback()
         logger.exception("Failed to update service %s", service.id)
+        raise
+
+
+UNAVAILABLE_DATE_BUSINESS_TYPES = ("grooming", "vet", "daycare")
+
+
+def _lock_service_business(session, service: Service) -> Business:
+    business = session.exec(
+        select(Business)
+        .where(Business.id == service.business_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    ).first()
+    if business is None:
+        raise HTTPException(status_code=404, detail="Business not found")
+    return business
+
+
+@router.put(
+    "/{service_id}/unavailable-dates/{unavailable_date}",
+    response_model=ServiceUnavailableDate,
+    status_code=status.HTTP_200_OK,
+)
+def set_service_unavailable_date(
+    unavailable_date: date,
+    session: sessiondp,
+    service: Service = Depends(get_service_with_access),
+    user: User = Depends(get_current_active_provider),
+):
+    business = _lock_service_business(session, service)
+    if business.business_type not in UNAVAILABLE_DATE_BUSINESS_TYPES:
+        raise HTTPException(status_code=400, detail="Unavailable dates are not supported for this business type")
+
+    existing = session.exec(
+        select(ServiceUnavailableDate).where(
+            ServiceUnavailableDate.service_id == service.id,
+            ServiceUnavailableDate.unavailable_date == unavailable_date,
+        )
+    ).first()
+    if existing is not None:
+        return existing
+
+    active_bookings = session.exec(
+        select(Booking).where(
+            Booking.service_id == service.id,
+            Booking.status.in_(ACTIVE_BOOKING_STATUSES),
+            (Booking.start_at.is_not(None) | Booking.scheduled_at.is_not(None)),
+        )
+    ).all()
+    from zoneinfo import ZoneInfo
+
+    for booking in active_bookings:
+        appointment_start = booking.start_at or booking.scheduled_at
+        if appointment_start is None:
+            continue
+        if appointment_start.tzinfo is not None and appointment_start.utcoffset() is not None:
+            booking_date = appointment_start.astimezone(ZoneInfo(business.timezone)).date()
+        else:
+            booking_date = appointment_start.date()
+        if booking_date == unavailable_date:
+            raise HTTPException(
+                status_code=409,
+                detail="Cannot disable this service on a date with active bookings",
+            )
+
+    unavailable = ServiceUnavailableDate(
+        service_id=service.id,
+        unavailable_date=unavailable_date,
+    )
+    try:
+        session.add(unavailable)
+        session.commit()
+        session.refresh(unavailable)
+        return unavailable
+    except Exception:
+        session.rollback()
+        logger.exception("Failed to disable service %s on %s", service.id, unavailable_date)
+        raise
+
+
+@router.delete(
+    "/{service_id}/unavailable-dates/{unavailable_date}",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+def remove_service_unavailable_date(
+    unavailable_date: date,
+    session: sessiondp,
+    service: Service = Depends(get_service_with_access),
+    user: User = Depends(get_current_active_provider),
+):
+    business = _lock_service_business(session, service)
+    if business.business_type not in UNAVAILABLE_DATE_BUSINESS_TYPES:
+        raise HTTPException(status_code=400, detail="Unavailable dates are not supported for this business type")
+
+    existing = session.exec(
+        select(ServiceUnavailableDate).where(
+            ServiceUnavailableDate.service_id == service.id,
+            ServiceUnavailableDate.unavailable_date == unavailable_date,
+        )
+    ).first()
+    if existing is None:
+        raise HTTPException(status_code=404, detail="Unavailable date not found")
+
+    try:
+        session.delete(existing)
+        session.commit()
+        return None
+    except Exception:
+        session.rollback()
+        logger.exception("Failed to enable service %s on %s", service.id, unavailable_date)
         raise
 
 

@@ -50,6 +50,10 @@ class Service(ServiceIn, table=True):
         back_populates="service",
         sa_relationship_kwargs={"cascade": "all, delete-orphan"},
     )
+    unavailable_dates: list["ServiceUnavailableDate"] = Relationship(
+        back_populates="service",
+        sa_relationship_kwargs={"cascade": "all, delete-orphan"},
+    )
 
 
 class UserIn(SQLModel):
@@ -142,6 +146,17 @@ class ServiceDailyCapacity(SQLModel, table=True):
     capacity_date: date
     capacity: int = Field(gt=0)
     service: Service = Relationship(back_populates="daily_capacities")
+
+
+class ServiceUnavailableDate(SQLModel, table=True):
+    __tablename__ = "service_unavailable_date"
+    __table_args__ = (
+        UniqueConstraint("service_id", "unavailable_date", name="uq_service_unavailable_date"),
+    )
+    id: int | None = Field(default=None, primary_key=True)
+    service_id: int = Field(foreign_key="service.id", index=True)
+    unavailable_date: date
+    service: Service = Relationship(back_populates="unavailable_dates")
 
 
 class BookingIn(SQLModel):
