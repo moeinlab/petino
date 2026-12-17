@@ -227,3 +227,34 @@ def test_bookings_same_time(auth_client):
     # assert r.status_code == 201
     # assert r.json()["pet_id"] == 1
     print(r.json(), r.status_code)
+
+def test_new_appointment_fields_calculate_end_at(auth_client):
+    auth_client.post("/businesses", json={"business_name": "clinic", "business_type": "vet", "address": "tehran", "phone": "09120000001"})
+    auth_client.patch("/businesses/1/status/True", headers={"current-user-name": "admin"})
+    auth_client.post("/pets", json={"name": "jessy", "species": "cat", "breed": "persian", "age": 5})
+    auth_client.post("/services", json={"name": "checkup", "price": 50000, "duration_minutes": 45})
+
+    r = auth_client.post(
+        "/bookings",
+        json={"pet_id": 1, "service_id": 1, "start_at": "2026-12-21T10:00:00+03:30"},
+    )
+    assert r.status_code == 201
+    assert r.json()["start_at"].startswith("2026-12-21T10:00:00")
+    assert r.json()["end_at"].startswith("2026-12-21T10:45:00")
+
+
+def test_boarding_booking_uses_inclusive_date_fields(auth_client):
+    auth_client.post("/businesses", json={"business_name": "boarding", "business_type": "boarding", "address": "tehran", "phone": "09120000001"})
+    auth_client.patch("/businesses/1/status/True", headers={"current-user-name": "admin"})
+    auth_client.post("/pets", json={"name": "jessy", "species": "cat", "breed": "persian", "age": 5})
+    auth_client.post("/services", json={"name": "vip room", "price": 100000, "duration_minutes": 1440})
+
+    r = auth_client.post(
+        "/bookings",
+        json={"pet_id": 1, "service_id": 1, "check_in_date": "2026-12-10", "check_out_date": "2026-12-12"},
+    )
+    assert r.status_code == 201
+    assert r.json()["check_in_date"] == "2026-12-10"
+    assert r.json()["check_out_date"] == "2026-12-12"
+    assert r.json()["start_at"] is None
+    assert r.json()["end_at"] is None

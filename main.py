@@ -8,22 +8,16 @@ from dependencies import get_current_user
 from models import User, UserIn
 from sqlmodel import Session, select
 from typing import Annotated
-from database import get_session, create_db_and_tables
+from database import get_session
 from routers import users, auth, bookings, pets, services, businesses
 from security import get_password_hash
-from contextlib import asynccontextmanager
 
 from fastapi.middleware.cors import CORSMiddleware
 import time
 
 sessiondp= Annotated[Session, Depends(get_session)]
 
-@asynccontextmanager
-async def lifespan(app: FastAPI):
-    create_db_and_tables()
-    yield
-
-app= FastAPI(title="Petino", lifespan=lifespan)
+app = FastAPI(title="Petino")
 
 #adding exception handler
 @app.exception_handler(Exception)

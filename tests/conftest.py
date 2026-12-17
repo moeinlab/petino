@@ -33,7 +33,7 @@ def auth_client_fixture(session: Session):
     sara = User( id= 2, fullname= "sara hatami", username="sara", hashed_password="fake", email="sara@gmail.com", phone="09221542452", is_active=True, role= "owner")
     admin = User(id= 99, fullname= "moein mosavi", username="test_admin", hashed_password="fake", email="admin@gmail.com", phone="09221247354", is_active= True, role= "admin")
     fake_users = {"ali": ali, "sara": sara, "admin": admin}
-
+        
     def get_fake_user(current_user_name: str = Header(default="ali")):
         
         fake_user = fake_users.get(current_user_name)

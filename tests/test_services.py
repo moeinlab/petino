@@ -54,3 +54,55 @@ def test_admin_can_delete_any_service(auth_client):
     auth_client.post("/services", json={"name": "cutting hair", "price": 11200, "duration_minutes": 60})
     r = auth_client.delete("/services/1", headers={"current-user-name": "admin"})
     assert r.status_code == 204
+
+def test_daycare_service_accepts_slot_capacity(auth_client):
+    auth_client.post("/businesses", json={"business_name": "daycare", "business_type": "daycare", "address": "tehran", "phone": "09120000001"})
+    r = auth_client.post(
+        "/services",
+        json={"name": "vip room", "price": 50000, "duration_minutes": 120, "capacity_per_slot": 4},
+    )
+    assert r.status_code == 201
+    assert r.json()["capacity_per_slot"] == 4
+
+
+def test_non_daycare_service_rejects_slot_capacity(auth_client):
+    auth_client.post("/businesses", json={"business_name": "clinic", "business_type": "vet", "address": "tehran", "phone": "09120000001"})
+    r = auth_client.post(
+        "/services",
+        json={"name": "checkup", "price": 50000, "duration_minutes": 30, "capacity_per_slot": 2},
+    )
+    assert r.status_code == 422
+
+
+def test_cannot_change_duration_with_active_booking(auth_client):
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    auth_client.post("/businesses", json={"business_name": "clinic", "business_type": "vet", "address": "tehran", "phone": "09120000001"})
+    auth_client.patch("/businesses/1/status/True", headers={"current-user-name": "admin"})
+    auth_client.post("/pets", json={"name": "jessy", "species": "cat", "breed": "persian", "age": 5})
+    auth_client.post("/services", json={"name": "checkup", "price": 50000, "duration_minutes": 60})
+    auth_client.post(
+        "/bookings",
+        json={"pet_id": 1, "service_id": 1, "start_at": datetime(2026, 12, 21, 10, 0, tzinfo=ZoneInfo("Asia/Tehran")).isoformat()},
+    )
+
+    r = auth_client.put(
+        "/services/1",
+        json={"name": "checkup", "price": 50000, "duration_minutes": 90},
+    )
+    assert r.status_code == 409
+
+
+def test_set_and_list_boarding_daily_capacity(auth_client):
+    auth_client.post("/businesses", json={"business_name": "boarding", "business_type": "boarding", "address": "tehran", "phone": "09120000001"})
+    auth_client.post("/services", json={"name": "vip room", "price": 100000, "duration_minutes": 1440})
+
+    r = auth_client.put("/services/1/daily-capacities/2026-12-10", json={"capacity": 5})
+    assert r.status_code == 200
+    assert r.json()["capacity"] == 5
+
+    r = auth_client.get("/services/1/daily-capacities")
+    assert r.status_code == 200
+    assert len(r.json()) == 1
+    assert r.json()[0]["capacity_date"] == "2026-12-10"
