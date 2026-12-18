@@ -7,6 +7,11 @@ from main import app
 from models import User
 from dependencies import get_current_active_admin, get_current_user, get_current_active_user, get_current_active_provider
 from fastapi import Header, HTTPException, status
+import os
+from dotenv import load_dotenv
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy import text
+
 
 @pytest.fixture(name="session")
 def session_fixure():
@@ -48,3 +53,52 @@ def auth_client_fixture(session: Session):
     client= TestClient(app)
     yield client
     app.dependency_overrides.clear() #so important
+
+
+@pytest.fixture(scope="session")
+def pg_engine():
+    load_dotenv()
+    database_url = os.getenv("TEST_DATABASE_URL")
+
+    if not database_url:
+        raise RuntimeError("TEST_DATABASE_URL is not configured")
+
+    engine = create_engine(
+        database_url,
+        pool_pre_ping=True,
+    )
+
+    yield engine
+
+    engine.dispose()
+
+
+@pytest.fixture(scope="session")
+def pg_session_factory(pg_engine):
+    return sessionmaker(
+        bind=pg_engine,
+        class_=Session,
+        expire_on_commit=False,
+    )
+
+
+@pytest.fixture
+def clean_pg_db(pg_engine):
+    tables = SQLModel.metadata.sorted_tables
+
+    with pg_engine.begin() as connection:
+        if tables:
+            quoted_tables = [
+                pg_engine.dialect.identifier_preparer.quote(table.name)
+                for table in tables
+            ]
+
+            connection.execute(
+                text(
+                    "TRUNCATE TABLE "
+                    + ", ".join(quoted_tables)
+                    + " RESTART IDENTITY CASCADE"
+                )
+            )
+
+    yield
