@@ -1,12 +1,6 @@
 from logging.config import fileConfig
-import os
-
 from alembic import context
-from sqlalchemy import engine_from_config, pool
-from dotenv import load_dotenv
 from sqlmodel import SQLModel
-
-load_dotenv()
 
 # Import all table models so SQLModel.metadata is fully populated.
 import models  # noqa: F401

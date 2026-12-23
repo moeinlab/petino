@@ -3,5 +3,9 @@ __pycache__/
 *.db
 *.log
 .env
+.env.*
+!.env.example
+!.env.testing.example
 .git/
 tests/
+*.Zone.Identifier

@@ -1,8 +1,14 @@
 # Python bytecode and cache
 __pycache__/
 *.py[cod]
-.env
-*.db
 .venv/
+*.db
 *.log
-*.vscode
+.vscode/
+
+# Environment files: keep templates, ignore real secrets
+.env
+.env.*
+!.env.example
+!.env.testing.example
+**/*Zone.Identifier

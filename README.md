@@ -43,20 +43,63 @@
 
 ## 🚀 اجرا
 
-### با Docker (توصیه‌شده)
+### تنظیم محیط اجرا
+
+برنامه سه محیط دارد و محیط با متغیر `APP_ENV` انتخاب می‌شود:
+
+- `development`: فایل `.env.development`
+- `testing`: فایل `.env.testing`
+- `production`: فقط متغیرهای محیطی سیستم/سرور؛ فایل env محلی بارگذاری نمی‌شود.
+
+برای شروع توسعه محلی، فایل نمونه را کپی و مقادیرش را تنظیم کن:
 
 ```bash
-cp .env.example .env
-docker build -t petino .
-docker run -p 8000:8000 --env-file .env --name petino petino
+cp .env.example .env.development
 ```
 
-### با Python (Local)
+سپس برنامه را اجرا کن:
 
 ```bash
-pip install -r requirements.txt
-cp .env.example .env
-fastapi dev main.py
+APP_ENV=development uvicorn main:app --reload
+```
+
+در Windows PowerShell:
+
+```powershell
+$env:APP_ENV = "development"
+uvicorn main:app --reload
+```
+
+### اجرای تست‌ها
+
+```bash
+cp .env.testing.example .env.testing
+```
+
+در `.env.testing`، مقدارهای `DATABASE_URL` و `TEST_DATABASE_URL` باید دقیقاً به یک دیتابیس اختصاصی تست اشاره کنند. نام دیتابیس PostgreSQL مورد استفاده در تست‌های مخرب باید به `_test` ختم شود؛ برای مثال `petino_test`. هرگز دیتابیس Development یا Production را برای این تست‌ها استفاده نکن.
+
+```bash
+APP_ENV=testing pytest tests/ -v
+```
+
+در Windows PowerShell:
+
+```powershell
+$env:APP_ENV = "testing"
+pytest tests/ -v
+```
+
+تست‌ها در `conftest.py` نیز محیط را بررسی می‌کنند و اجرای suite با `APP_ENV` غیر از `testing` را رد می‌کنند. Fixture مربوط به `clean_pg_db` علاوه بر محیط، URL و نام دیتابیس را پیش از اجرای `TRUNCATE` بررسی می‌کند.
+
+### Production و Docker
+
+در Production مقدارهای `APP_ENV=production`، `DATABASE_URL` و `SECRET_KEY` را در تنظیمات محیطی سرویس میزبان تعریف کن. فایل `.env.production` لازم نیست و Secretهای واقعی نباید داخل image یا Git قرار بگیرند.
+
+برای اجرای محلی با Docker، متغیرهای محیطی را به کانتینر بده؛ برای نمونه از فایل `.env.development` و `APP_ENV=development` استفاده کن.
+
+```bash
+docker build -t petino .
+docker run -p 8000:8000 --env-file .env.development -e APP_ENV=development --name petino petino
 ```
 
 سپس باز کن: **http://localhost:8000/docs**
@@ -65,17 +108,18 @@ fastapi dev main.py
 
 ## ⚙️ متغیرهای محیطی
 
-فایل `.env`:
+| متغیر | کاربرد |
+|---|---|
+| `APP_ENV` | انتخاب `development`، `testing` یا `production` |
+| `DATABASE_URL` | اتصال دیتابیس برنامه |
+| `TEST_DATABASE_URL` | اتصال اختصاصی تست‌های PostgreSQL؛ فقط در محیط Testing |
+| `SECRET_KEY` | کلید امضای JWT |
+| `ACCESS_TOKEN_EXPIRE_MINUTES` | مدت اعتبار توکن |
+| `DEBUG` | فعال/غیرفعال کردن Debug در FastAPI |
+| `LOG_LEVEL` | سطح Logging |
+| `SQL_ECHO` | نمایش SQLهای اجراشده |
 
-```env
-SECRET_KEY=your-secret-key-here
-DATABASE_URL=sqlite:///petino.db
-ACCESS_TOKEN_EXPIRE_MINUTES=30
-```
-
-> ⚠️ هرگز `.env` را در Git commit نکن.
-
----
+فایل‌های `.env.development` و `.env.testing` محلی هستند و نباید در Git commit شوند. فایل‌های `.env.example` و `.env.testing.example` فقط template هستند.
 
 ## 📚 مستندات API
 

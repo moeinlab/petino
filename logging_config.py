@@ -1,6 +1,5 @@
 import logging
 import sys
-from logging.handlers import RotatingFileHandler
 
 
 def setup_logging(level: str = "INFO") -> None:
@@ -12,13 +11,9 @@ def setup_logging(level: str = "INFO") -> None:
     console = logging.StreamHandler(sys.stdout)
     console.setFormatter(formatter)
 
-    # فایل با چرخش (حداکثر ۵ مگابایت، ۳ بکاپ)
-    file = RotatingFileHandler(
-        "app.log", maxBytes=5_000_000, backupCount=3, encoding="utf-8"
-    )
-    file.setFormatter(formatter)
-
     root = logging.getLogger()
     root.setLevel(level)
-    root.addHandler(console)
-    root.addHandler(file)
+    # Avoid duplicate handlers when the module is initialized more than once.
+    if not any(getattr(handler, "_petino_console", False) for handler in root.handlers):
+        console._petino_console = True
+        root.addHandler(console)

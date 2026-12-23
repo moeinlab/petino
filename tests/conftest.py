@@ -1,3 +1,10 @@
+import os
+
+# Select the testing configuration before importing application modules.
+os.environ.setdefault("APP_ENV", "testing")
+if os.environ["APP_ENV"].strip().lower() != "testing":
+    raise RuntimeError("pytest must run with APP_ENV=testing; refusing to load the test suite.")
+
 from fastapi.testclient import TestClient
 import pytest
 from database import get_session
@@ -7,8 +14,7 @@ from main import app
 from models import User
 from dependencies import get_current_active_admin, get_current_user, get_current_active_user, get_current_active_provider
 from fastapi import Header, HTTPException, status
-import os
-from dotenv import load_dotenv
+from sqlalchemy.engine import make_url
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy import text
 
@@ -57,11 +63,22 @@ def auth_client_fixture(session: Session):
 
 @pytest.fixture(scope="session")
 def pg_engine():
-    load_dotenv()
-    database_url = os.getenv("TEST_DATABASE_URL")
+    from config import settings
 
+    if settings.app_env != "testing":
+        raise RuntimeError("PostgreSQL test fixtures can only run with APP_ENV=testing.")
+
+    database_url = settings.test_database_url
     if not database_url:
-        raise RuntimeError("TEST_DATABASE_URL is not configured")
+        raise RuntimeError("TEST_DATABASE_URL is not configured.")
+
+    parsed_url = make_url(database_url)
+    database_name = parsed_url.database or ""
+    if not database_name.lower().endswith("_test"):
+        raise RuntimeError(
+            "Refusing to use clean_pg_db: the test database name must end with '_test'. "
+            f"Received database name: {database_name!r}."
+        )
 
     engine = create_engine(
         database_url,
@@ -84,6 +101,19 @@ def pg_session_factory(pg_engine):
 
 @pytest.fixture
 def clean_pg_db(pg_engine):
+    from config import settings
+
+    if settings.app_env != "testing":
+        raise RuntimeError("Refusing to truncate tables outside the testing environment.")
+
+    expected_url = make_url(settings.test_database_url)
+    if pg_engine.url != expected_url:
+        raise RuntimeError("Refusing to truncate tables: PostgreSQL URL does not match TEST_DATABASE_URL.")
+
+    database_name = pg_engine.url.database or ""
+    if not database_name.lower().endswith("_test"):
+        raise RuntimeError("Refusing to truncate tables: database name must end with '_test'.")
+
     tables = SQLModel.metadata.sorted_tables
 
     with pg_engine.begin() as connection:

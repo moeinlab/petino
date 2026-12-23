@@ -1,5 +1,8 @@
+from config import settings
 from logging_config import setup_logging
-setup_logging(level="INFO") # always should be before any other code 
+
+setup_logging(level=settings.log_level)
+
 import logging
 logger = logging.getLogger(__name__)
 from fastapi import FastAPI, Request, Depends, HTTPException, status
@@ -17,7 +20,7 @@ import time
 
 sessiondp= Annotated[Session, Depends(get_session)]
 
-app = FastAPI(title="Petino")
+app = FastAPI(title="Petino", debug=settings.debug)
 
 #adding exception handler
 @app.exception_handler(Exception)
