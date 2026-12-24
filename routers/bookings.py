@@ -8,7 +8,7 @@ from sqlalchemy.orm import selectinload
 from sqlmodel import select
 from sqlalchemy import func
 
-from dependencies import get_booking_with_access, get_current_user, sessiondp
+from dependencies import get_booking_with_access, get_current_active_user, sessiondp
 from models import (
     Booking,
     BookingIn,
@@ -174,7 +174,7 @@ def _lock_business(session, business_id: int) -> Business:
 
 
 @router.post("/", response_model=Booking, status_code=status.HTTP_201_CREATED)
-def add_booking(session: sessiondp, booking_in: BookingIn, user: User = Depends(get_current_user)):
+def add_booking(session: sessiondp, booking_in: BookingIn, user: User = Depends(get_current_active_user)):
     pet = session.get(Pet, booking_in.pet_id)
     service = session.exec(
         select(Service)
@@ -276,7 +276,7 @@ def add_booking(session: sessiondp, booking_in: BookingIn, user: User = Depends(
 @router.get("/", response_model=BookingListResponse)
 def bookings_list(
     session: sessiondp,
-    user: User = Depends(get_current_user),
+    user: User = Depends(get_current_active_user),
     limit: int = Query(10, gt=0, le=100),
     offset: int = Query(0, ge=0),
     status: Literal["pending", "confirmed", "done", "cancelled"] | None = None,
@@ -319,7 +319,7 @@ def change_booking_status(
     status: Literal["pending", "confirmed", "done", "cancelled"],
     session: sessiondp,
     booking: Booking = Depends(get_booking_with_access),
-    user: User = Depends(get_current_user),
+    user: User = Depends(get_current_active_user),
 ):
     
     if status != "cancelled" and user.role != "admin" and booking.service.business.owner_id != user.id:
@@ -366,7 +366,7 @@ def change_booking_status(
 def delete_booking(
     session: sessiondp,
     booking: Booking = Depends(get_booking_with_access),
-    user: User = Depends(get_current_user),
+    user: User = Depends(get_current_active_user),
 ):
     logger.info("User %s trying to delete booking: id=%s", user.username, booking.id)
     try:

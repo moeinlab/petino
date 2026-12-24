@@ -8,7 +8,6 @@ from uuid import uuid4
 logger = logging.getLogger(__name__)
 from fastapi import FastAPI, Request, Depends, HTTPException, status
 from fastapi.responses import JSONResponse
-from dependencies import get_current_user
 from models import User, UserIn
 from sqlmodel import Session, select
 from typing import Annotated

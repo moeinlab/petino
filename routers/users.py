@@ -2,7 +2,7 @@ from fastapi import APIRouter, status, HTTPException, Depends, BackgroundTasks, 
 from typing import Annotated
 from sqlmodel import select
 from models import UserIn, User
-from dependencies import get_current_active_admin, get_current_user, sessiondp
+from dependencies import get_current_active_admin, get_current_active_user, sessiondp
 from security import get_password_hash
 import logging
 logger= logging.getLogger(__name__)
@@ -32,7 +32,7 @@ def register_user(session: sessiondp, user_in: UserIn):
         raise
 
 @router.get("/me", response_model=User, status_code=status.HTTP_200_OK)
-def user_info(session: sessiondp, user: Annotated[User, Depends(get_current_user)]):
+def user_info(session: sessiondp, user: Annotated[User, Depends(get_current_active_user)]):
     return user
 
 @router.get("/", response_model= list[User], status_code= status.HTTP_200_OK, dependencies=[Depends(get_current_active_admin)])
@@ -48,7 +48,7 @@ def get_user(session: sessiondp, user_id: int):
     return user
 
 @router.patch("/me/role", response_model= User, status_code=status.HTTP_200_OK)
-def provider_role(session: sessiondp, user: User= Depends(get_current_user)):
+def provider_role(session: sessiondp, user: User= Depends(get_current_active_user)):
     logger.info(f"User: {user.username} trying to change his role to provider")
     if user.role in ["provider", "admin"]:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="user is already a provider or admin!")

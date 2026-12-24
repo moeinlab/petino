@@ -52,7 +52,7 @@ def get_current_active_provider(user: Annotated[User, Depends(get_current_active
         raise HTTPException(status_code=403)
     return user
 
-def get_pet_with_access(pet_id: int, session: sessiondp, current_user: User = Depends(get_current_user)):
+def get_pet_with_access(pet_id: int, session: sessiondp, current_user: User = Depends(get_current_active_user)):
     pet = session.get(Pet, pet_id)
     if pet is None:
         raise HTTPException(404, "pet not found")
@@ -60,7 +60,7 @@ def get_pet_with_access(pet_id: int, session: sessiondp, current_user: User = De
         raise HTTPException(403, "Not enough permissions")
     return pet
 
-def get_service_with_access(service_id: int, session: sessiondp, current_user: User = Depends(get_current_user)):
+def get_service_with_access(service_id: int, session: sessiondp, current_user: User = Depends(get_current_active_user)):
     statement = select(Service).where(Service.id == service_id).options(selectinload(Service.business))
     service = session.exec(statement).first()
     if service is None:
@@ -69,7 +69,7 @@ def get_service_with_access(service_id: int, session: sessiondp, current_user: U
         raise HTTPException(403, "Not enough permissions")
     return service
 
-def get_booking_with_access(booking_id: int, session: sessiondp, current_user: User = Depends(get_current_user)):
+def get_booking_with_access(booking_id: int, session: sessiondp, current_user: User = Depends(get_current_active_user)):
     statement = (
         select(Booking)
         .where(Booking.id == booking_id)
@@ -87,7 +87,7 @@ def get_booking_with_access(booking_id: int, session: sessiondp, current_user: U
         raise HTTPException(403, "Not enough permissions")
     return booking
 
-def get_business_with_access(business_id: int, session: sessiondp, current_user: User = Depends(get_current_user)):
+def get_business_with_access(business_id: int, session: sessiondp, current_user: User = Depends(get_current_active_user)):
     business = session.get(Business, business_id)
     if business is None:
         raise HTTPException(404, "business not found")

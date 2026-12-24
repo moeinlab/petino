@@ -2,7 +2,7 @@ from fastapi import APIRouter, status, HTTPException, Depends, BackgroundTasks, 
 from typing import Annotated
 from sqlmodel import select
 from models import User, Pet, PetIn, PetUpdate, NON_NULLABLE_FIELDS
-from dependencies import get_current_active_admin, get_current_user, sessiondp, get_pet_with_access
+from dependencies import get_current_active_admin, get_current_active_user, sessiondp, get_pet_with_access
 from security import get_password_hash
 import logging
 logger= logging.getLogger(__name__)
@@ -10,7 +10,7 @@ logger= logging.getLogger(__name__)
 router= APIRouter(prefix="/pets", tags=["pets"])
 
 @router.post("/", response_model= Pet, status_code=status.HTTP_201_CREATED )
-def add_pet(session: sessiondp, pet_in: PetIn, user: Annotated[User, Depends(get_current_user)]):
+def add_pet(session: sessiondp, pet_in: PetIn, user: Annotated[User, Depends(get_current_active_user)]):
     logger.info(f"adding pet: {pet_in.name} by user: {user.username}")
     try:
         pet= Pet(name=pet_in.name, species= pet_in.species, breed=pet_in.breed, age=pet_in.age, owner_id=user.id)
@@ -25,7 +25,7 @@ def add_pet(session: sessiondp, pet_in: PetIn, user: Annotated[User, Depends(get
         raise
 
 @router.get("/", response_model= list[Pet], status_code= status.HTTP_200_OK)
-def pets_list(user: Annotated[User, Depends(get_current_user)], session: sessiondp, limit: int = Query(10, gt=0, le=100), offset: int = Query(0, ge=0)):
+def pets_list(user: Annotated[User, Depends(get_current_active_user)], session: sessiondp, limit: int = Query(10, gt=0, le=100), offset: int = Query(0, ge=0)):
     if user.role == "admin":
         statement = select(Pet).offset(offset).limit(limit).order_by(Pet.id.desc())
     else:
@@ -33,7 +33,7 @@ def pets_list(user: Annotated[User, Depends(get_current_user)], session: session
     return session.exec(statement).all()
 
 @router.get("/{pet_id}", response_model= Pet, status_code= status.HTTP_200_OK)
-def get_pet(session: sessiondp, pet_id: int, user: Annotated[User, Depends(get_current_user)]):
+def get_pet(session: sessiondp, pet_id: int, user: Annotated[User, Depends(get_current_active_user)]):
     pet= session.get(Pet, pet_id)
     if pet is None:
         raise HTTPException(status_code=404, detail="pet is not fount.")
@@ -42,7 +42,7 @@ def get_pet(session: sessiondp, pet_id: int, user: Annotated[User, Depends(get_c
     return pet
 
 @router.put("/{pet_id}", response_model= Pet, status_code= status.HTTP_200_OK)
-def update_pet(session: sessiondp, pet_in: PetIn, pet: Pet = Depends(get_pet_with_access), user: User= Depends(get_current_user)):
+def update_pet(session: sessiondp, pet_in: PetIn, pet: Pet = Depends(get_pet_with_access), user: User= Depends(get_current_active_user)):
     logger.info(f"User {user.username} updating pet: {pet.id}")
     if session.exec(select(Pet).where(Pet.owner_id == pet.owner_id, Pet.id != pet.id, Pet.name == pet_in.name)).first() is not None:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="The name is already used.")
@@ -63,7 +63,7 @@ def patch_pet(
     session: sessiondp,
     pet_in: PetUpdate,
     pet: Pet = Depends(get_pet_with_access),
-    user: User = Depends(get_current_user),
+    user: User = Depends(get_current_active_user),
 ):
     logger.info(f"User {user.username} patching pet: {pet.id}")
 
@@ -112,7 +112,7 @@ def patch_pet(
 
 
 @router.delete("/{pet_id}", status_code= status.HTTP_204_NO_CONTENT)
-def delete_pet(session: sessiondp, pet: Pet= Depends(get_pet_with_access), user: User= Depends(get_current_user)):
+def delete_pet(session: sessiondp, pet: Pet= Depends(get_pet_with_access), user: User= Depends(get_current_active_user)):
     logger.info(f"User {user.username} trying to delete pet: id={pet.id}")
     try:
         session.delete(pet)

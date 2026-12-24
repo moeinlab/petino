@@ -10,7 +10,7 @@ from dependencies import (
     get_business_with_access,
     get_current_active_admin,
     get_current_active_provider,
-    get_current_user,
+    get_current_active_user,
     sessiondp,
 )
 from models import Business, BusinessIn, Booking, Service, User, WorkingHour, WorkingHourInput
@@ -21,7 +21,7 @@ ACTIVE_BOOKING_STATUSES = ("pending", "confirmed")
 
 
 @router.post("/", response_model=Business, status_code=status.HTTP_201_CREATED)
-def add_business(session: sessiondp, business_in: BusinessIn, user: Annotated[User, Depends(get_current_user)]):
+def add_business(session: sessiondp, business_in: BusinessIn, user: Annotated[User, Depends(get_current_active_user)]):
     logger.info("adding business: %s by user: %s", business_in.business_name, user.username)
     if user.role == "provider":
         raise HTTPException(status.HTTP_403_FORBIDDEN, detail="user already has got a business.")
