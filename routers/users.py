@@ -83,3 +83,29 @@ def admin_role(session: sessiondp, user_id: int, admin: User = Depends(get_curre
         session.rollback()
         logger.exception(f"Failed to change user: {user.username} role into a provider.")
         raise
+
+
+@router.patch("/deactivate/{user_id}", response_model= User, status_code=status.HTTP_200_OK)
+def deactivate_user(session: sessiondp, user_id: int, admin: User = Depends(get_current_active_admin)):
+    user = session.get(User, user_id)
+    if user is None:
+        raise HTTPException(404, "user not found.")
+    logger.info(f"Admin: {admin.username} trying to deactivate user: {user.username}.")
+    if user.id == admin.id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="you can not deactivate yourself!")
+    if user.role == "admin":
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="you can not deactivate another admin!")
+    if not user.is_active:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="user is already deactive.")
+
+    try:
+        user.is_active = False
+        session.add(user)
+        session.commit()
+        session.refresh(user)
+        logger.info(f"User: {user.username} was deactivated.")
+        return user
+    except Exception:
+        session.rollback()
+        logger.exception(f"Failed to deactive user: {user.username}.")
+        raise
