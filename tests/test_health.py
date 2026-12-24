@@ -3,7 +3,7 @@ from sqlalchemy.exc import OperationalError
 def test_database_health_ok(
     client
 ):
-    r = client.get("/health")
+    r = client.get("/health/database")
     data = r.json()
 
     assert data["api"] == "ok"
@@ -23,7 +23,7 @@ def test_database_health_failed(
         )
     monkeypatch.setattr("database.engine.connect", mock_connect_fail)
 
-    r = client.get("/health")
+    r = client.get("/health/database")
     data = r.json()
 
     assert data["api"] == "ok"
