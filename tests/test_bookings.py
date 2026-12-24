@@ -34,7 +34,8 @@ def test_list_bookings_empty(auth_client):
     r = auth_client.get("/bookings")
     assert r.status_code == 200
     data= r.json()
-    assert len(data) == 0
+    assert data["total"] == 0
+    assert data["items"] == []
 
 def test_list_bookings_only_own(auth_client):
     create_business(auth_client, {"business_name": "amirpet", "business_type": "grooming", "address": "moshaver", "phone": "09362145658"})
@@ -49,12 +50,14 @@ def test_list_bookings_only_own(auth_client):
 
     r = auth_client.get("/bookings", headers={"current-user-name": "ali"})
     data = r.json()
-    assert len(data) == 3
+    assert data["total"] == 3
+    assert len(data["items"]) == 3
     print(data)
 
     r = auth_client.get("/bookings", headers={"current-user-name": "sara"})
     data = r.json()
-    assert len(data) == 1
+    assert data["total"] == 1
+    assert len(data["items"]) == 1
     print(data)
 
 def test_list_bookings_provider_scope(auth_client):
@@ -71,10 +74,12 @@ def test_list_bookings_provider_scope(auth_client):
 
     r = auth_client.get("/bookings", headers={"current-user-name": "ali"})
     assert r.status_code == 200
-    assert len(r.json()) == 1
+    assert r.json()["total"] == 1
+    assert len(r.json()["items"]) == 1
 
     r = auth_client.get("/bookings", headers={"current-user-name": "sara"})
-    assert len(r.json()) == 0
+    assert r.json()["total"] == 0
+    assert len(r.json()["items"]) == 0
 
 
 def test_list_bookings_admin_scope(auth_client):
@@ -87,7 +92,8 @@ def test_list_bookings_admin_scope(auth_client):
 
     r = auth_client.get("/bookings", headers={"current-user-name": "admin"})
     assert r.status_code == 200
-    assert len(r.json()) == 1
+    assert r.json()["total"] == 1
+    assert len(r.json()["items"]) == 1
     
 def test_get_booking_not_found(auth_client):
     r = auth_client.get("/bookings/999")
@@ -150,7 +156,7 @@ def test_list_bookings_order_desc(auth_client):
 
     r = auth_client.get("/bookings?limit=10&offset=0", headers={"current-user-name": "ali"})
     data = r.json()
-    assert data[0]["id"] == 3 and data[1]["id"] == 2 and data[2]["id"] == 1
+    assert data["items"][0]["id"] == 3 and data["items"][1]["id"] == 2 and data["items"][2]["id"] == 1
 
 def test_list_bookings_max_3_result(auth_client):
     create_business(auth_client, {"business_name": "amirpet", "business_type": "grooming", "address": "moshaver", "phone": "09362145658"})
@@ -167,7 +173,8 @@ def test_list_bookings_max_3_result(auth_client):
 
     r = auth_client.get("/bookings?limit=3&offset=0", headers={"current-user-name": "ali"})
     data = r.json()
-    assert len(data) == 3
+    assert len(data["items"]) == 3
+    assert data["total"] == 5
 
 def test_list_bookings_next_page(auth_client):
     create_business(auth_client, {"business_name": "amirpet", "business_type": "grooming", "address": "moshaver", "phone": "09362145658"})
@@ -185,7 +192,38 @@ def test_list_bookings_next_page(auth_client):
 
     r = auth_client.get("/bookings?limit=3&offset=3", headers={"current-user-name": "ali"})
     data = r.json()
-    assert data[0]["id"] == 3 and data[1]["id"] == 2 and data[2]["id"] == 1
+    assert data["items"][0]["id"] == 3 and data["items"][1]["id"] == 2 and data["items"][2]["id"] == 1
+    assert data["total"] == 6
+
+def test_list_bookings_status_filter_and_total(auth_client):
+    create_business(auth_client, {"business_name": "amirpet", "business_type": "grooming", "address": "moshaver", "phone": "09362145658"})
+    auth_client.patch("/businesses/1/status/True", headers={"current-user-name": "admin"})
+    auth_client.post("/pets", json={"name": "jessy", "species": "cat", "breed": "persian", "age": 5})
+    auth_client.post("/services", json={"name": "cutting hair", "price": 11200, "duration_minutes": 60})
+
+    auth_client.post("/bookings", json={"pet_id": 1, "service_id": 1, "scheduled_at": iso(datetime(2026, 11, 26, 12, 30, tzinfo=ZoneInfo("Asia/Tehran")))})
+    auth_client.post("/bookings", json={"pet_id": 1, "service_id": 1, "scheduled_at": iso(datetime(2026, 12, 28, 14, 30, tzinfo=ZoneInfo("Asia/Tehran")))})
+    auth_client.post("/bookings", json={"pet_id": 1, "service_id": 1, "scheduled_at": iso(datetime(2026, 12, 1, 14, 30, tzinfo=ZoneInfo("Asia/Tehran")))})
+    auth_client.patch("/bookings/3/status/confirmed", headers={"current-user-name": "admin"})
+
+    response = auth_client.get("/bookings?status=confirmed&limit=1&offset=0")
+    assert response.status_code == 200
+    data = response.json()
+    assert data["total"] == 1
+    assert len(data["items"]) == 1
+    assert data["items"][0]["status"] == "confirmed"
+
+    response = auth_client.get("/bookings?status=pending&limit=1&offset=0")
+    data = response.json()
+    assert data["total"] == 2
+    assert len(data["items"]) == 1
+    assert data["items"][0]["status"] == "pending"
+
+
+def test_list_bookings_invalid_status(auth_client):
+    response = auth_client.get("/bookings?status=finished")
+    assert response.status_code == 422
+
 
 def test_list_bookings_limit_less_than_0(auth_client):
     create_business(auth_client, {"business_name": "amirpet", "business_type": "grooming", "address": "moshaver", "phone": "09362145658"})

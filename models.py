@@ -178,3 +178,8 @@ class Booking(BookingIn, table=True):
     owner: "User" = Relationship(back_populates="bookings")
     pet: "Pet" = Relationship(back_populates="bookings")
     service: "Service" = Relationship(back_populates="bookings")
+
+
+class BookingListResponse(SQLModel):
+    total: int
+    items: list[Booking]

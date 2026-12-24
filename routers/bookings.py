@@ -6,11 +6,13 @@ from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import selectinload
 from sqlmodel import select
+from sqlalchemy import func
 
 from dependencies import get_booking_with_access, get_current_user, sessiondp
 from models import (
     Booking,
     BookingIn,
+    BookingListResponse,
     Business,
     Pet,
     Service,
@@ -271,35 +273,41 @@ def add_booking(session: sessiondp, booking_in: BookingIn, user: User = Depends(
         raise
 
 
-@router.get("/", response_model=list[Booking])
+@router.get("/", response_model=BookingListResponse)
 def bookings_list(
     session: sessiondp,
     user: User = Depends(get_current_user),
     limit: int = Query(10, gt=0, le=100),
     offset: int = Query(0, ge=0),
+    status: Literal["pending", "confirmed", "done", "cancelled"] | None = None,
 ):
     if user.role == "admin":
-        statement = select(Booking).offset(offset).limit(limit).order_by(Booking.id.desc())
+        statement = select(Booking)
     elif user.role == "provider":
         statement = (
             select(Booking)
             .join(Service)
             .join(Business)
             .where(Business.owner_id == user.id)
-            .offset(offset)
-            .limit(limit)
-            .order_by(Booking.id.desc())
         )
     else:
-        statement = (
-            select(Booking)
-            .where(Booking.user_id == user.id)
-            .offset(offset)
-            .limit(limit)
-            .order_by(Booking.id.desc())
-        )
-    return session.exec(statement).all()
+        statement = select(Booking).where(Booking.user_id == user.id)
 
+    if status is not None:
+        statement = statement.where(Booking.status == status)
+
+    total = session.exec(
+        select(func.count()).select_from(statement.subquery())
+    ).one()
+
+    paginated_statement = (
+        statement
+        .order_by(Booking.id.desc())
+        .offset(offset)
+        .limit(limit)
+    )
+    items = session.exec(paginated_statement).all()
+    return BookingListResponse(total=total, items=items)
 
 @router.get("/{booking_id}", response_model=Booking)
 def get_booking(booking: Booking = Depends(get_booking_with_access)):
