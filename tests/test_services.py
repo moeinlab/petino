@@ -21,14 +21,17 @@ def test_add_service(auth_client):
 
 def test_list_services_empty(auth_client):
     create_business(auth_client, {"business_name": "amirpet", "business_type": "grooming", "address": "moshaver", "phone": "09362145658"})
-    r = auth_client.get("/services")
+    r = auth_client.get("/services/mine")
     assert r.status_code == 200
     data= r.json()
     assert len(data) == 0
 
+
 def test_list_services(auth_client):
     create_business(auth_client, {"business_name": "amirpet", "business_type": "grooming", "address": "moshaver", "phone": "09362145658"})
+    auth_client.patch("/businesses/1/status/True", headers={"current-user-name": "admin"})
     create_business(auth_client, {"business_name": "sarapet", "business_type": "daycare", "address": "moshaver", "phone": "09366145658"}, headers={"current-user-name": "sara"})
+    auth_client.patch("/businesses/2/status/True", headers={"current-user-name": "admin"})
     auth_client.post("/services", json={"name": "cutting hair", "price": 11200, "duration_minutes": 60})
     auth_client.post("/services", json={"name": "regular room", "price": 10000, "duration_minutes": 60, "capacity_per_slot": 10}, headers={"current-user-name": "sara"})
     auth_client.post("/services", json={"name": "vip room", "price": 15000, "duration_minutes": 60, "capacity_per_slot": 1}, headers={"current-user-name": "sara"})
@@ -45,7 +48,7 @@ def test_get_service_not_owner(auth_client):
     create_business(auth_client, {"business_name": "amirpet", "business_type": "grooming", "address": "moshaver", "phone": "09362145658"})
     auth_client.post("/services", json={"name": "cutting hair", "price": 11200, "duration_minutes": 60})
     r = auth_client.get("/services/1", headers={"current-user-name": "sara"})
-    assert r.status_code == 200
+    assert r.status_code == 404
 
 def test_update_service_name(auth_client):
     create_business(auth_client, {"business_name": "amirpet", "business_type": "grooming", "address": "moshaver", "phone": "09362145658"})

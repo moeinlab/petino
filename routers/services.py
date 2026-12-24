@@ -7,6 +7,7 @@ from sqlmodel import select
 
 from dependencies import (
     get_current_active_admin,
+    get_current_active_user,
     get_current_active_provider,
     get_service_with_access,
     sessiondp,
@@ -81,15 +82,17 @@ def add_service(
 def services_list(session: sessiondp, limit: int = Query(10, gt=0, le=100), offset: int = Query(0, ge=0)):
     statement = (
         select(Service)
-        .where(Service.is_active == True)
+        .join(Business)
+        .where(Service.is_active == True, Business.is_verified == True)
         .offset(offset)
         .limit(limit)
         .order_by(Service.id.desc())
     )
+
     return session.exec(statement).all()
 
 
-@router.get("/mine/", response_model=list[Service])
+@router.get("/mine", response_model=list[Service])
 def my_services(
     session: sessiondp,
     user: User = Depends(get_current_active_provider),
@@ -109,7 +112,7 @@ def my_services(
 
 @router.get("/{service_id}", response_model=Service, status_code=status.HTTP_200_OK)
 def get_service(session: sessiondp, service_id: int):
-    service = session.get(Service, service_id)
+    service = session.exec(select(Service).join(Business).where(Service.id == service_id, Service.is_active == True, Business.is_verified == True)).first()
     if service is None:
         raise HTTPException(status_code=404, detail="service is not found.")
     return service
