@@ -49,3 +49,35 @@ def test_change_to_admin(auth_client):
     data = r.json()
     assert data["username"] == "sara"
     assert data["role"] == "admin"
+
+def test_admin_deactivate_user(auth_client):
+    auth_client.post("/users/register/", json={"fullname":"salehi","username": "ali", "password": "ali123", "email":"ali@gmail.com", "phone":"09352514602"})
+    r=auth_client.patch("/users/deactivate/1", headers={"current-user-name":"admin"})
+    assert r.status_code == 200
+    assert r.json()["is_active"] == False
+
+def test_admin_deactivate_a_deactivated_user(auth_client):
+    auth_client.post("/users/register/", json={"fullname":"salehi","username": "ali", "password": "ali123", "email":"ali@gmail.com", "phone":"09352514602"})
+    auth_client.patch("/users/deactivate/1", headers={"current-user-name":"admin"})
+    r=auth_client.patch("/users/deactivate/1", headers={"current-user-name":"admin"})
+    assert r.status_code == 409
+
+def test_regular_user_deactivate_user(auth_client):
+    auth_client.post("/users/register/", json={"fullname":"salehi","username": "ali", "password": "ali123", "email":"ali@gmail.com", "phone":"09352514602"})
+    r=auth_client.patch("/users/deactivate/1", headers={"current-user-name":"sara"})
+    assert r.status_code == 403
+
+def test_admin_deactivate_another_admin(auth_client):
+    auth_client.post("/users/register/", json={"fullname":"salehi","username": "ali", "password": "ali123", "email":"ali@gmail.com", "phone":"09352514602"})
+    auth_client.patch("/users/me/role/1", headers = {"current-user-name":"admin"})
+    r= auth_client.get("/users/1", headers={"current-user-name":"admin"})
+    assert r.json()["role"] == "admin"
+    r=auth_client.patch("/users/deactivate/1", headers={"current-user-name":"admin"})
+    assert r.status_code == 403
+
+def test_login_not_active_user(auth_client):
+    auth_client.post("/users/register/", json={"fullname":"salehi","username": "ali", "password": "ali123", "email":"ali@gmail.com", "phone":"09352514602"})
+    r = auth_client.patch("/users/deactivate/1", headers={"current-user-name":"admin"})
+    assert r.json()["is_active"] == False   
+    r = auth_client.post("/token", data={"username": "ali", "password": "ali123"})
+    assert r.status_code == 401
