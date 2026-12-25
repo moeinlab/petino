@@ -39,7 +39,7 @@ def get_current_user(
 
 def get_current_active_user(user: Annotated[User, Depends(get_current_user)]):
     if not(user.is_active == True):
-        raise HTTPException(status_code=400)
+        raise HTTPException(status_code=401)
     return user
 
 def get_current_active_admin(user: Annotated[User, Depends(get_current_active_user)]):

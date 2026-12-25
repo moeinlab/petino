@@ -314,6 +314,7 @@ def get_booking(booking: Booking = Depends(get_booking_with_access)):
     return booking
 
 
+
 @router.patch("/{booking_id}/status/{status}", response_model=Booking)
 def change_booking_status(
     status: Literal["pending", "confirmed", "done", "cancelled"],
@@ -321,45 +322,33 @@ def change_booking_status(
     booking: Booking = Depends(get_booking_with_access),
     user: User = Depends(get_current_active_user),
 ):
-    
     if status != "cancelled" and user.role != "admin" and booking.service.business.owner_id != user.id:
         raise HTTPException(403, "Only business owner or admin can change status")
+
     try:
-        if booking.status not in ACTIVE_BOOKING_STATUSES and status in ACTIVE_BOOKING_STATUSES:
-            service = session.get(Service, booking.service_id)
-            if service.business.business_type == "boarding":
-                # Boarding operations use the service row as their common lock.
-                session.exec(select(Service).where(Service.id == service.id).with_for_update().execution_options(populate_existing=True)).first()
-                _validate_boarding_capacity(
-                    session, service, booking.check_in_date, booking.check_out_date
-                )
-            else:
-                # Keep the same lock order as booking creation: Business, then Service.
-                _lock_business(session, service.business_id)
-                if service.business.business_type == "daycare":
-                    session.exec(select(Service).where(Service.id == service.id).with_for_update().execution_options(populate_existing=True)).first()
-                appointment_start = booking.start_at or booking.scheduled_at
-                appointment_end = booking.end_at or (
-                    appointment_start + timedelta(minutes=service.duration_minutes)
-                )
-                _validate_appointment_window(session, service, appointment_start, appointment_end)
-                if service.business.business_type == "daycare":
-                    _validate_daycare_slot(session, service, appointment_start, appointment_end)
-                else:
-                    _validate_no_business_overlap(
-                        session, service.business_id, appointment_start, appointment_end
-                    )
+        # Cancelled and completed bookings are final.
+        if booking.status in ("cancelled", "done"):
+            raise HTTPException(
+                409,
+                "Cannot change the status of a completed or cancelled booking",
+            )
+
         booking.status = status
         session.add(booking)
         session.commit()
         session.refresh(booking)
+
         return booking
+
     except HTTPException:
         session.rollback()
         raise
+
     except Exception:
         session.rollback()
+        logger.exception("Failed to change booking status")
         raise
+
 
 
 @router.delete("/{booking_id}", status_code=status.HTTP_204_NO_CONTENT)
