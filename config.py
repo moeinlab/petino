@@ -38,6 +38,21 @@ class Settings(BaseSettings):
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
     sql_echo: bool = False
     test_database_url: str | None = None
+    cors_origins: str = ""
+
+    @property
+    def cors_origins_list(self) -> list[str]:
+        origins = [
+            origin.strip().rstrip("/")
+            for origin in self.cors_origins.split(",")
+            if origin.strip()
+        ]
+
+        if not origins and self.app_env == "development":
+            return ["http://localhost:8000"]
+
+        return origins
+
 
 
 settings = Settings(app_env=APP_ENV)
@@ -55,3 +70,14 @@ if settings.app_env == "testing":
 
 if settings.app_env == "production" and settings.debug:
     raise RuntimeError("DEBUG must be false in the production environment.")
+
+if settings.app_env == "production":
+    if not settings.cors_origins_list:
+        raise RuntimeError(
+            "CORS_ORIGINS must be configured in production."
+        )
+
+    if "*" in settings.cors_origins_list:
+        raise RuntimeError(
+            "Wildcard CORS origins are not allowed in production."
+        )

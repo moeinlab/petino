@@ -22,13 +22,9 @@ sessiondp= Annotated[Session, Depends(get_session)]
 
 app = FastAPI(title="Petino", debug=settings.debug)
 
-origins = [
-    "http://localhost:8000",          # production
-]
-
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=origins,
+    allow_origins=settings.cors_origins_list,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
