@@ -8,7 +8,7 @@ from sqlalchemy.orm import selectinload
 from sqlmodel import select
 from sqlalchemy import func
 
-from dependencies import get_booking_with_access, get_current_active_user, sessiondp
+from dependencies import get_booking_with_access, get_current_active_user, sessiondp, get_current_active_admin
 from models import (
     Booking,
     BookingIn,
@@ -315,22 +315,30 @@ def get_booking(booking: Booking = Depends(get_booking_with_access)):
 
 
 
+
 @router.patch("/{booking_id}/status/{status}", response_model=Booking)
 def change_booking_status(
     status: Literal["pending", "confirmed", "done", "cancelled"],
     session: sessiondp,
     booking: Booking = Depends(get_booking_with_access),
-    user: User = Depends(get_current_active_user),
+    user: User = Depends(get_current_active_admin),
 ):
-    if status != "cancelled" and user.role != "admin" and booking.service.business.owner_id != user.id:
-        raise HTTPException(403, "Only business owner or admin can change status")
+    allowed_transitions = {
+        "pending": {"confirmed", "cancelled"},
+        "confirmed": {"done", "cancelled"},
+        "cancelled": set(),
+        "done": set(),
+    }
 
     try:
-        # Cancelled and completed bookings are final.
-        if booking.status in ("cancelled", "done"):
+        # Repeating the current status is an idempotent operation.
+        if booking.status == status:
+            return booking
+
+        if status not in allowed_transitions[booking.status]:
             raise HTTPException(
-                409,
-                "Cannot change the status of a completed or cancelled booking",
+                status_code=409,
+                detail=f"Invalid booking status transition: {booking.status} -> {status}",
             )
 
         booking.status = status
@@ -348,6 +356,7 @@ def change_booking_status(
         session.rollback()
         logger.exception("Failed to change booking status")
         raise
+
 
 
 

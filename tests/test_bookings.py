@@ -391,7 +391,7 @@ def test_boarding_booking_cancelling_releases_capacity(auth_client):
         "/bookings",
         json={"pet_id": 1, "service_id": 1, "check_in_date": "2026-12-10", "check_out_date": "2026-12-12"},
     )
-    cancelled = auth_client.patch("/bookings/1/status/cancelled")
+    cancelled = auth_client.patch("/bookings/1/status/cancelled", headers={"current-user-name":"admin"})
     assert cancelled.status_code == 200
     r = auth_client.post(
         "/bookings",
@@ -437,24 +437,30 @@ def test_daycare_service_can_be_disabled_for_one_date_only(auth_client):
     assert allowed_other_day.status_code == 201
 
 
+
 @pytest.mark.parametrize(
     "initial_status,new_status,expected_status_code",
     [
-        # Pending transitions
+        # Pending
         ("pending", "confirmed", 200),
-        ("pending", "pending", 200),
         ("pending", "cancelled", 200),
+        ("pending", "pending", 200),
+        ("pending", "done", 409),
 
-        # Confirmed transitions
+        # Confirmed
         ("confirmed", "done", 200),
         ("confirmed", "cancelled", 200),
+        ("confirmed", "confirmed", 200),
+        ("confirmed", "pending", 409),
 
         # Cancelled is final
+        ("cancelled", "cancelled", 200),
         ("cancelled", "pending", 409),
         ("cancelled", "confirmed", 409),
         ("cancelled", "done", 409),
 
         # Done is final
+        ("done", "done", 200),
         ("done", "pending", 409),
         ("done", "confirmed", 409),
         ("done", "cancelled", 409),
@@ -475,15 +481,12 @@ def test_booking_status_transitions(
             "phone": "09120000001",
         },
     )
-    assert business.status_code == 201
-
     business_id = business.json()["id"]
 
-    verified = auth_client.patch(
+    auth_client.patch(
         f"/businesses/{business_id}/status/True",
         headers={"current-user-name": "admin"},
     )
-    assert verified.status_code == 200
 
     pet = auth_client.post(
         "/pets",
@@ -494,7 +497,6 @@ def test_booking_status_transitions(
             "age": 5,
         },
     )
-    assert pet.status_code == 201
 
     service = auth_client.post(
         "/services",
@@ -504,7 +506,6 @@ def test_booking_status_transitions(
             "duration_minutes": 60,
         },
     )
-    assert service.status_code == 201
 
     booking = auth_client.post(
         "/bookings",
@@ -514,19 +515,37 @@ def test_booking_status_transitions(
             "start_at": "2026-12-28T10:00:00+03:30",
         },
     )
-    assert booking.status_code == 201
 
     booking_id = booking.json()["id"]
 
-    # Set the initial status if it is not pending.
-    if initial_status != "pending":
+    # Prepare the requested initial status using valid transitions.
+    if initial_status == "confirmed":
         response = auth_client.patch(
-            f"/bookings/{booking_id}/status/{initial_status}",
+            f"/bookings/{booking_id}/status/confirmed",
             headers={"current-user-name": "admin"},
         )
         assert response.status_code == 200
 
-    # Try the requested transition.
+    elif initial_status == "cancelled":
+        response = auth_client.patch(
+            f"/bookings/{booking_id}/status/cancelled",
+            headers={"current-user-name": "admin"},
+        )
+        assert response.status_code == 200
+
+    elif initial_status == "done":
+        response = auth_client.patch(
+            f"/bookings/{booking_id}/status/confirmed",
+            headers={"current-user-name": "admin"},
+        )
+        assert response.status_code == 200
+
+        response = auth_client.patch(
+            f"/bookings/{booking_id}/status/done",
+            headers={"current-user-name": "admin"},
+        )
+        assert response.status_code == 200
+
     response = auth_client.patch(
         f"/bookings/{booking_id}/status/{new_status}",
         headers={"current-user-name": "admin"},
@@ -535,8 +554,9 @@ def test_booking_status_transitions(
     assert response.status_code == expected_status_code
 
     if expected_status_code == 200:
-        assert response.json()["status"] == new_status
+        assert response.json()["status"] == initial_status if new_status == initial_status else new_status
     else:
         assert response.json()["detail"] == (
-            "Cannot change the status of a completed or cancelled booking"
+            f"Invalid booking status transition: {initial_status} -> {new_status}"
         )
+

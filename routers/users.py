@@ -28,7 +28,7 @@ def register_user(session: sessiondp, user_in: UserIn):
         return user
     except Exception:
         session.rollback()
-        logger.exception(f'Failed to register: {{fullname: "{user_in.fullname}", username:"{user_in.username}", email:"{user_in.email}", phone:"{user_in.phone}"}}')
+        logger.exception(f'Failed to register: {{username:"{user_in.username}"}}')
         raise
 
 @router.get("/me", response_model=User, status_code=status.HTTP_200_OK)
