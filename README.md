@@ -24,7 +24,7 @@
 - **مدیریت سرویس‌ها**: CRUD توسط provider
 - **رزرو**: ثبت توسط owner، تأیید توسط provider
 - **کنترل دسترسی** مبتنی بر نقش (RBAC)
-- **تست خودکار** با pytest (۳۰+ تست)
+- **تست خودکار** با pytest
 
 ---
 
@@ -32,7 +32,7 @@
 
 - **FastAPI** — فریم‌ورک وب
 - **SQLModel** — ORM (SQLAlchemy + Pydantic)
-- **SQLite** — دیتابیس (dev)
+- **PostgreSQL** — دیتابیس Production و تست‌های یکپارچه
 - **JWT** — احراز هویت
 - **Argon2** — هش رمز عبور
 - **pytest** — تست
@@ -72,6 +72,14 @@ uvicorn main:app --reload
 
 ### اجرای تست‌ها
 
+ابتدا وابستگی‌های توسعه و تست را نصب کن:
+
+```bash
+pip install -r requirements-dev.txt
+```
+
+فایل تنظیمات تست را آماده کن:
+
 ```bash
 cp .env.testing.example .env.testing
 ```
@@ -93,9 +101,20 @@ pytest tests/ -v
 
 ### Production و Docker
 
-در Production مقدارهای `APP_ENV=production`، `DATABASE_URL` و `SECRET_KEY` را در تنظیمات محیطی سرویس میزبان تعریف کن. فایل `.env.production` لازم نیست و Secretهای واقعی نباید داخل image یا Git قرار بگیرند.
+در Production مقدارهای زیر را در تنظیمات محیطی سرویس میزبان تعریف کن:
 
-برای اجرای محلی با Docker، متغیرهای محیطی را به کانتینر بده؛ برای نمونه از فایل `.env.development` و `APP_ENV=development` استفاده کن.
+- `APP_ENV=production`
+- `DATABASE_URL`
+- `SECRET_KEY`
+- `CORS_ORIGINS`
+
+فایل `.env.production` لازم نیست و Secretهای واقعی نباید داخل image یا Git قرار بگیرند.
+
+Docker image فقط وابستگی‌های Runtime را نصب می‌کند و برنامه را با کاربر غیر root اجرا می‌کند. در زمان شروع کانتینر، ابتدا دستور `alembic upgrade head` اجرا می‌شود و فقط در صورت موفقیت، Uvicorn بالا می‌آید. بنابراین اگر دیتابیس در دسترس نباشد یا Migration شکست بخورد، API شروع به سرویس‌دهی نمی‌کند.
+
+در حال حاضر این روش برای استقرار تک‌نمونه‌ای PETINO روی پلن رایگان Render انتخاب شده است. در صورت افزایش تعداد instanceها یا ارتقای پلن، بهتر است Migration به Pre-Deploy Command یا یک Job مستقل منتقل شود تا از اجرای هم‌زمان Migration توسط چند instance جلوگیری شود.
+
+برای ساخت و اجرای محلی image:
 
 ```bash
 docker build -t petino .
@@ -103,6 +122,8 @@ docker run -p 8000:8000 --env-file .env.development -e APP_ENV=development --nam
 ```
 
 سپس باز کن: **http://localhost:8000/docs**
+
+> توجه: اگر PostgreSQL روی سیستم میزبان اجرا می‌شود، `localhost` داخل کانتینر به خود کانتینر اشاره می‌کند، نه سیستم میزبان. در این حالت باید Host دیتابیس را متناسب با سیستم‌عامل و شبکه Docker تنظیم کنی.
 
 ---
 
@@ -118,6 +139,8 @@ docker run -p 8000:8000 --env-file .env.development -e APP_ENV=development --nam
 | `DEBUG` | فعال/غیرفعال کردن Debug در FastAPI |
 | `LOG_LEVEL` | سطح Logging |
 | `SQL_ECHO` | نمایش SQLهای اجراشده |
+| `CORS_ORIGINS` | مبدأهای مجاز فرانت‌اند، جداشده با کاما |
+| `PORT` | پورت سرویس میزبان؛ در صورت تنظیم‌نشدن، مقدار پیش‌فرض `8000` استفاده می‌شود |
 
 فایل‌های `.env.development` و `.env.testing` محلی هستند و نباید در Git commit شوند. فایل‌های `.env.example` و `.env.testing.example` فقط template هستند.
 
@@ -152,10 +175,10 @@ docker run -p 8000:8000 --env-file .env.development -e APP_ENV=development --nam
 ## 🧪 تست
 
 ```bash
-pytest tests/ -v
+APP_ENV=testing pytest tests/ -v
 ```
 
-تست‌ها شامل: auth، pets، businesses، services، bookings.
+تست‌ها شامل: auth، pets، businesses، services، bookings و سناریوهای هم‌زمانی رزرو هستند.
 
 ---
 
@@ -175,16 +198,16 @@ petino/
 │   ├── pets.py
 │   ├── businesses.py
 │   ├── services.py
-│   └── bookings.py
+│   ├── bookings.py
+│   └── health.py
+├── alembic/
+│   └── versions/
 ├── tests/
-│   ├── conftest.py
-│   ├── test_auth.py
-│   ├── test_pets.py
-│   ├── test_businesses.py
-│   ├── test_services.py
-│   └── test_bookings.py
+├── .github/workflows/tests.yml
 ├── Dockerfile
+├── .dockerignore
 ├── requirements.txt
+├── requirements-dev.txt
 └── README.md
 ```
 
@@ -199,7 +222,7 @@ petino/
 
 **ارائه‌دهنده (Provider):**
 ```
-ثبت‌نام → ساخت کسب‌وکار → تأیید ادمین → ساخت سرویس → تأیید رزرو
+ثبت‌نام → ساخت کسب‌وکار → تأیید ادمین → ساخت سرویس → مدیریت رزرو
 ```
 
 **ادمین (Admin):**
